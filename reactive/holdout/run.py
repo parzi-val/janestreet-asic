@@ -3,6 +3,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +11,8 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-SRAM = ROOT / "build/physical-pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog"
+SRAM = Path(os.environ.get("REACTIVE_SRAM_MODELS",
+                          ROOT / "build/physical-pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog"))
 SRAM_MODELS = ("RM_IHPSG13_1P_256x16_c2_bm_bist.v",
                "RM_IHPSG13_1P_core_behavioral_bm_bist.v")
 

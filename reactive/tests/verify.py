@@ -2,6 +2,7 @@
 """Run the reactive and original shifter pin suites on the combined design."""
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -87,10 +88,10 @@ def main():
         sources = [wrapper, Path('shifter/rtl/candidate_core.v'),
                    *sorted(path.relative_to(ROOT) for path in (ROOT/'reactive/rtl').glob('*.v'))]
     if args.sram:
-        models = IHP_MODELS / 'sg13cmos5l_sram/verilog'
+        models = Path(os.environ.get('REACTIVE_SRAM_MODELS', IHP_MODELS / 'sg13cmos5l_sram/verilog'))
         sram_sources = [models / f'{SRAM}.v', models / 'RM_IHPSG13_1P_core_behavioral_bm_bist.v']
         if any(not (ROOT / path).is_file() for path in sram_sources):
-            parser.error('missing SRAM Verilog models in build/physical-pdk/ihp-sg13cmos5l/libs.ref')
+            parser.error(f'missing SRAM Verilog models in {models}')
         sources = ['-DFUNCTIONAL', *sources, *sram_sources]
         if not args.netlist:
             sources.insert(0, '-DREACTIVE_IHP_SRAM')

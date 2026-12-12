@@ -6,7 +6,7 @@ output=build/reactive/arduino
 library=build/reactive/OneWire
 revision=72249e22ef9092b0750e303d266199965a89e500
 if [ "${1:-}" = "--sram" ]; then
-    models=build/physical-pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog
+    models=${REACTIVE_SRAM_MODELS:-build/physical-pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog}
     set -- -DREACTIVE_IHP_SRAM -DFUNCTIONAL -DSYNTHESIS -Wno-TIMESCALEMOD \
         "$models/RM_IHPSG13_1P_256x16_c2_bm_bist.v" "$models/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
     output=build/reactive/arduino-sram
