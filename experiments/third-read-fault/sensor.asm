@@ -1,5 +1,6 @@
 # Fixed-temperature DS18B20 test target derived from reactive/examples/onewire_sensor.asm.
-# FAIL_ON_READ is a one-shot scratchpad reply number. Zero disables the fault.
+# FAIL_ON_READ selects a one-shot scratchpad read. Zero disables the fault.
+# FAULT_KIND selects a bad CRC (0) or a silent scratchpad (1).
 .equ BUS_PIN 6
 .equ RESET_MIN 480us
 .equ PRESENCE_OFFSET 30us
@@ -9,8 +10,12 @@
 .equ SLOT_RELEASE 48us
 .equ EDGE_TIMEOUT 1000us
 .equ FAIL_ON_READ 3
+.equ FAULT_KIND 0
+.equ SILENT_FAULT 1
 .equ GOOD_CRC 0x33
 .equ BAD_CRC 0x32
+.equ SILENT_REPORT 0x100
+.equ SCRATCHPAD_SLOTS 72
 
     input BUS_PIN
     output BUS_PIN
@@ -76,6 +81,16 @@ function_command:
     cmpi r0 0xbe
     bnz wait_reset
 
+    ldi r6 GOOD_CRC
+    load r5 0
+    cmpi r5 1
+    bnz payload
+    ldi r0 FAULT_KIND
+    cmpi r0 SILENT_FAULT
+    bz silent_reply
+    ldi r6 BAD_CRC
+
+payload:
     # Fixed scratchpad payload at 25 degrees Celsius.
     ldi r0 0x90
     call r7 send_byte
@@ -94,15 +109,27 @@ function_command:
     ldi r0 0x10
     call r7 send_byte
 
-    load r5 0
-    ldi r6 GOOD_CRC
-    cmpi r5 1
-    bnz send_crc
-    ldi r6 BAD_CRC
-send_crc:
     mov r0 r6
     call r7 send_byte
-    report 11 r6              # CRC byte emitted by the target
+    jmp report_attempt
+
+silent_reply:
+    # Account for the attempted read while leaving the pin released.
+    drive release
+    ldi r4 SCRATCHPAD_SLOTS
+    li r3 SLOT_RELEASE
+silent_slot:
+    fall r1
+    bz wait_reset
+    add r1 r3
+    until r1
+    addi r4 -1
+    bnz silent_slot
+    li r6 SILENT_REPORT
+
+report_attempt:
+    report 11 r6              # A CRC byte or SILENT_REPORT
+    load r5 0
     cmpi r5 0
     bz wait_reset
     addi r5 -1
