@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'evaluation'))
-from run import PDK, TOP, WRAPPER, assemble, functional_cell_models, run, simulate
+from run import EXPERIMENTS, PDK, TOP, WRAPPER, assemble, functional_cell_models, run, simulate
 
 SRAM = 'RM_IHPSG13_1P_256x16_c2_bm_bist'
 IHP_MODELS = Path('build/physical-pdk/ihp-sg13cmos5l/libs.ref')
@@ -45,7 +45,7 @@ def test(clocks, build, sources, top, cases, baseline, timeout):
                 peer_args = []
                 if case == 'concurrent':
                     spi = folder / 'spi_mode0.hex'
-                    assemble('shifter', ROOT / 'shifter/examples/spi_mode0.asm', spi, clock,
+                    assemble('shifter', ROOT / EXPERIMENTS / 'shifter/examples/spi_mode0.asm', spi, clock,
                              ROOT / folder / 'spi.assemble.log')
                     peer_args = [f'+spi={spi}']
                 output = run(['evaluation/hdl', 'vvp', str(vvp), f'+scenario={case}', f'+program={image}', *peer_args],
@@ -85,7 +85,7 @@ def main():
         top = TOP
         wrapper = build/'top.v'
         (ROOT / wrapper).write_text((ROOT/WRAPPER).read_text().replace('candidate_core core', 'reactive_candidate core', 1))
-        sources = [wrapper, Path('shifter/rtl/candidate_core.v'),
+        sources = [wrapper, EXPERIMENTS / 'shifter/rtl/candidate_core.v',
                    *sorted(path.relative_to(ROOT) for path in (ROOT/'reactive/rtl').glob('*.v'))]
     if args.sram:
         models = Path(os.environ.get('REACTIVE_SRAM_MODELS', IHP_MODELS / 'sg13cmos5l_sram/verilog'))

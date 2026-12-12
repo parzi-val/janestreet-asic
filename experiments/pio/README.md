@@ -4,10 +4,10 @@ Two independent lanes execute GPIO programs on the system clock. Each lane has a
 
 ## Running the examples
 
-Assemble a program at the system clock frequency. Each output line contains one 32-bit host transfer with a 20-bit instruction.
+From the repository root, assemble a program at the system clock frequency. Each output line contains one 32-bit host transfer with a 20-bit instruction.
 
 ```sh
-python3 pio/tools/assemble.py pio/examples/i2c_read.asm -o i2c.hex --clock-hz 60000000
+python3 experiments/pio/tools/assemble.py experiments/pio/examples/i2c_read.asm -o i2c.hex --clock-hz 60000000
 ```
 
 Stop the selected lane, set its program address to zero, and write the words in order. The write address increments automatically. Queue TX bytes, start the lane, and read RX bytes while the status shows data available. The default pad assignment gives lane 0 all pins. For lane 1, assign its output pins at register `0x20` while both lanes are stopped. Both lanes may sample any pad.
@@ -69,7 +69,7 @@ OSR, ISR, and scratch are 32 bits. Host FIFO transfers are eight bits. OUT can s
 An armed WAIT observes the synchronized sample for one cycle. Its following SET takes effect one clock later. With the shared wrapper's two-flop input synchronizer, the SET takes effect three clocks after the first clock that samples the raw edge in RTL. The first sampling clock depends on the phase of the external edge. Input pulses must survive synchronization and occur while the lane is armed. The recorded timestamp is the cycle when WAIT recognizes the event, with a common epoch from reset.
 
 ```sh
-pio/tests/run.sh
+experiments/pio/tests/run.sh
 python3 evaluation/run.py pio
 ```
 

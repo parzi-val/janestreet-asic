@@ -23,7 +23,7 @@ git -C "$library" diff --exit-code HEAD -- OneWire.cpp OneWire.h util
 sed 's/candidate_core core/reactive_candidate core/' \
     shared/tt_um_js_protocol_emulator.v > "$output/top.v"
 evaluation/hdl verilator --cc --top-module tt_um_js_protocol_emulator --Mdir "$output/obj" \
-    "$output/top.v" reactive/rtl/*.v shifter/rtl/candidate_core.v "$@"
+    "$output/top.v" reactive/rtl/*.v experiments/shifter/rtl/candidate_core.v "$@"
 evaluation/hdl c++ -std=c++17 -O1 -DARDUINO=100 \
     -Ireactive/tests/arduino -I"$library" -I"$output/obj" \
     -I/usr/share/verilator/include -I/usr/share/verilator/include/vltstd \

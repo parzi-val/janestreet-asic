@@ -8,9 +8,9 @@ The **timer and shifter** is the first candidate I would harden. It passed the s
 
 | Rank | Candidate | IHP cell area | Slow-corner slack at 60 MHz | Four-byte SPI at 60 MHz |
 |---|---|---:|---:|---|
-| 1 | [Timer and shifter](shifter/README.md) | 0.071 mm² | +3.597 ns | 387 cycles at the common 5 MHz setting. Gapless 10 MHz also passed. |
-| 2 | [Single PRU-style core](pru/README.md) | 0.157 mm² | +4.566 ns | 388 cycles with six clocks per half-period in all four modes. |
-| 3 | [Dual PIO engines](pio/README.md) | 0.291 mm² | −9.394 ns | 411 cycles with six to eleven clocks between adjacent edges. |
+| 1 | [Timer and shifter](experiments/shifter/README.md) | 0.071 mm² | +3.597 ns | 387 cycles at the common 5 MHz setting. Gapless 10 MHz also passed. |
+| 2 | [Single PRU-style core](experiments/pru/README.md) | 0.157 mm² | +4.566 ns | 388 cycles with six clocks per half-period in all four modes. |
+| 3 | [Dual PIO engines](experiments/pio/README.md) | 0.291 mm² | −9.394 ns | 411 cycles with six to eleven clocks between adjacent edges. |
 
 Area is the sum of mapped IHP standard cells including the host wrapper. The timing estimates use OpenSTA with ideal clocks, no routed wire parasitics, and a 16.667 ns period. The dual PIO result includes a high-fanout synchronized reset path. Placement, clock and reset tree implementation, routing, and extracted timing can change these results.
 
@@ -35,10 +35,10 @@ python3 evaluation/run.py --mapped
 The runner uses Icarus Verilog, Yosys, and OpenSTA through Docker. For a local installation, pass `--hdl ''`. The default run uses both clock settings. The `--mapped` run downloads standard-cell Liberty and simulation files from a [pinned IHP Open PDK revision](https://github.com/IHP-GmbH/IHP-Open-PDK/tree/1deb10be0fc4dcf7e0e96db6dc8cf40b1f51b838) and leaves logs and mapped netlists in `build/evaluation/`. The SPI speed sweep uses `first 3` and `second 3` in a copy of each shifter SPI fixture for 10 MHz, or two clocks in each phase for 15 MHz. Load those assembled images into the same 60 MHz pin bench with `+trial=spi`, `+mode=<0–3>`, and `+program=<hex file>`.
 
 ```sh
-pio/tests/run.sh
-HDL_RUNNER="$PWD/evaluation/hdl" bash pru/tests/run.sh
-make -C shifter test HDL=../evaluation/hdl
-make -C shifter test HDL=../evaluation/hdl CLOCK_HZ=30000000
+experiments/pio/tests/run.sh
+HDL_RUNNER="$PWD/evaluation/hdl" bash experiments/pru/tests/run.sh
+make -C experiments/shifter test HDL=../../evaluation/hdl
+make -C experiments/shifter test HDL=../../evaluation/hdl CLOCK_HZ=30000000
 ```
 
 ## Continuous integration
@@ -54,7 +54,7 @@ bash evaluation/run_ci.sh sram
 
 The workflow uploads the command logs. Physical hardening and Tiny Tapeout precheck use the separate layout flow.
 
-New directions go under [`experiments/`](experiments/README.md) on their own branches.
+The original three prototypes and new directions live under [`experiments/`](experiments/README.md). Start each new direction on its own branch.
 
 ## Stage a Tiny Tapeout project
 

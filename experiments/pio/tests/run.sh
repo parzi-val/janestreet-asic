@@ -2,7 +2,7 @@
 set -eu
 
 pio_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
-workspace=$(dirname -- "$pio_dir")
+workspace=$(CDPATH='' cd -- "$pio_dir/../.." && pwd -P)
 build="$pio_dir/tests/.build"
 runner=${HDL_RUNNER-"$workspace/evaluation/hdl"}
 cd "$workspace"

@@ -65,9 +65,12 @@ def sram_settings():
 
 
 def export(candidate, destination, clock_hz, author, sram=False):
-    sources = sorted((ROOT / candidate / "rtl").glob("*.v"))
+    experiments = ROOT / "experiments"
+    candidate_dir = ROOT / candidate if candidate == "reactive" else experiments / candidate
+    shifter_dir = experiments / "shifter"
+    sources = sorted((candidate_dir / "rtl").glob("*.v"))
     if candidate == "reactive":
-        sources.extend(sorted((ROOT / "shifter/rtl").glob("*.v")))
+        sources.extend(sorted((shifter_dir / "rtl").glob("*.v")))
     if not sources:
         raise ValueError(f"No RTL for {candidate}")
     config = json.loads(read_template(TEMPLATE, "src/config.json"))
@@ -97,12 +100,12 @@ def export(candidate, destination, clock_hz, author, sram=False):
     (destination / "info.yaml").write_text(metadata(candidate, author, clock_hz, top, filenames))
     docs = destination / "docs"
     docs.mkdir()
-    (docs / "info.md").write_text((ROOT / candidate / "README.md").read_text()
+    (docs / "info.md").write_text((candidate_dir / "README.md").read_text()
                                   + "\n" + (ROOT / "shared/host.md").read_text())
     for path in ("tools", "examples"):
-        shutil.copytree(ROOT / candidate / path, destination / path, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(candidate_dir / path, destination / path, ignore=shutil.ignore_patterns("__pycache__"))
         if candidate == "reactive":
-            shutil.copytree(ROOT / "shifter" / path, destination / "shifter" / path,
+            shutil.copytree(shifter_dir / path, destination / "shifter" / path,
                             ignore=shutil.ignore_patterns("__pycache__"))
     if candidate == "reactive":
         holdout = ROOT / "reactive/holdout"

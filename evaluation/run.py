@@ -13,6 +13,7 @@ import sys
 from fetch_pdk import CORNERS, LIBRARIES, MODELS, REVISION, fetch
 
 ROOT = Path(__file__).resolve().parents[1]
+EXPERIMENTS = Path("experiments")
 CANDIDATES = ("pio", "shifter", "pru")
 TOP = "tt_um_js_protocol_emulator"
 WRAPPER = Path("shared") / f"{TOP}.v"
@@ -46,7 +47,7 @@ def simulate(candidate, clocks, hdl, build, sources, label, top=TOP):
              f"-DPROTOCOL_TOP={top}",
              f"-Ptb_protocols.CLOCK_HZ={clock}", "-o", str(sim),
              *map(str, [BENCH, *sources])], ROOT / clock_dir / "compile.log")
-        trials = [(ROOT / candidate / "examples" / f"{fixture}.asm", trial, options)
+        trials = [(ROOT / EXPERIMENTS / candidate / "examples" / f"{fixture}.asm", trial, options)
                   for fixture, trial, options in TRIALS]
         if candidate in ("pio", "pru"):
             options = ()
@@ -78,7 +79,7 @@ def simulate(candidate, clocks, hdl, build, sources, label, top=TOP):
 
 
 def assemble(candidate, assembly, image, clock, log):
-    run([sys.executable, str(ROOT / candidate / "tools/assemble.py"),
+    run([sys.executable, str(ROOT / EXPERIMENTS / candidate / "tools/assemble.py"),
          str(assembly), "-o", str(ROOT / image), "--clock-hz", str(clock)], log)
 
 
@@ -133,7 +134,7 @@ def mapped(candidate, hdl, build, sources, simulation_clocks):
 def evaluate(candidate, clocks, hdl, do_sim, do_synth, do_map):
     build = Path("build/evaluation") / candidate
     (ROOT / build).mkdir(parents=True, exist_ok=True)
-    sources = sorted(path.relative_to(ROOT) for path in (ROOT / candidate / "rtl").glob("*.v"))
+    sources = sorted(path.relative_to(ROOT) for path in (ROOT / EXPERIMENTS / candidate / "rtl").glob("*.v"))
     if not sources:
         raise RuntimeError(f"No Verilog sources for {candidate}")
     sources = [WRAPPER, *sources]

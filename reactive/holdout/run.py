@@ -29,7 +29,7 @@ def test(clock, folder, wrapper, compiler_args):
          "--clock-hz", str(clock), "-o", image])
     run(["evaluation/hdl", "iverilog", "-g2012", "-s", "tb_rc5",
          f"-Ptb_rc5.CLOCK_HZ={clock}", "-o", compiled, HERE / "tb_rc5.sv",
-         wrapper, "shifter/rtl/candidate_core.v", "reactive/rtl/reactive_engine.v",
+         wrapper, "experiments/shifter/rtl/candidate_core.v", "reactive/rtl/reactive_engine.v",
          "reactive/rtl/reactive_candidate.v", *compiler_args])
     output = run(["evaluation/hdl", "vvp", compiled, f"+program={image}"])
     if not any(line.startswith(f"PASS RC-5 core={clock} Hz") for line in output.splitlines()):
