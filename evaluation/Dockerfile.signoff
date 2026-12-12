@@ -1,0 +1,30 @@
+FROM janestreet-asic-hdl AS build
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends make m4 tcl-dev tk-dev \
+        libx11-dev libxext-dev libxrender-dev libncurses-dev libcairo2-dev
+
+ADD https://codeload.github.com/RTimothyEdwards/magic/tar.gz/1d42dfcdf6cd91df7a59198477324c2ca78ba439 /tmp/magic.tar.gz
+ADD https://codeload.github.com/RTimothyEdwards/netgen/tar.gz/127acb7125d55e240f584f0fddb56eb55420443f /tmp/netgen.tar.gz
+
+RUN mkdir /tmp/magic /tmp/netgen \
+    && tar xzf /tmp/magic.tar.gz -C /tmp/magic --strip-components=1 \
+    && tar xzf /tmp/netgen.tar.gz -C /tmp/netgen --strip-components=1 \
+    && cd /tmp/magic \
+    && ./configure --prefix=/opt/layout --without-opengl \
+    && make -j 3 \
+    && make install \
+    && cd /tmp/netgen \
+    && ./configure --prefix=/opt/layout \
+    && make -j 3 \
+    && make install
+
+FROM python:3.12-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends klayout tcl tk libcairo2 \
+        libx11-6 libxext6 libxrender1 libncurses6 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /opt/layout /opt/layout
+ENV PATH=/opt/layout/bin:$PATH QT_QPA_PLATFORM=offscreen

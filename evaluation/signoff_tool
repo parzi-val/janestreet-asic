@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+workspace=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd -P)
+workdir=$(pwd -P)
+exec docker run --rm -i --network none \
+    --mount "type=bind,source=$workspace,target=$workspace" \
+    --workdir "$workdir" \
+    --env PDK --env PDK_ROOT --env _TCL_ENV_IN --env _MAGIC_SCRIPT --env MACRO_GDS_FILES \
+    --env _GDS_IN --env _MACRO_NAME_IN --env __MACRO_GDS \
+    --env SCRIPTS_DIR --env DESIGN_DIR --env STEP_DIR \
+    janestreet-asic-signoff "$(basename -- "$0")" "$@"

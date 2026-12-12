@@ -1,0 +1,50 @@
+# Jane Street protocol emulator prototypes
+
+Three GPT-6.2 Sol agents at medium reasoning implemented the candidates independently. Each candidate has writable on-chip program memory, a Python assembler, protocol firmware, and a common [Tiny Tapeout host link](shared/host.md).
+
+## Evaluation
+
+The **timer and shifter** is the first candidate I would harden. It passed the same baseline as the other designs in 45% of the PRU's mapped cell area. Its firmware configures pin routing, clock and sample phases, electrical mode, bit order, and framing. An independent two-word framed link on GPIOs 5–7 exercised those controls outside the UART, SPI, and I²C fixtures.
+
+| Rank | Candidate | IHP cell area | Slow-corner slack at 60 MHz | Four-byte SPI at 60 MHz |
+|---|---|---:|---:|---|
+| 1 | [Timer and shifter](shifter/README.md) | 0.071 mm² | +3.597 ns | 387 cycles at the common 5 MHz setting. Gapless 10 MHz also passed. |
+| 2 | [Single PRU-style core](pru/README.md) | 0.157 mm² | +4.566 ns | 388 cycles with six clocks per half-period in all four modes. |
+| 3 | [Dual PIO engines](pio/README.md) | 0.291 mm² | −9.394 ns | 411 cycles with six to eleven clocks between adjacent edges. |
+
+Area is the sum of mapped IHP standard cells including the host wrapper. The timing estimates use OpenSTA with ideal clocks, no routed wire parasitics, and a 16.667 ns period. The dual PIO result includes a high-fanout synchronized reset path. Placement, clock and reset tree implementation, routing, and extracted timing can change these results.
+
+- **Shared checks.** All 108 runs passed across 30 MHz and 60 MHz firmware settings, RTL and zero-delay mapped gates. Each candidate passed UART TX and RX, SPI modes 0–3 with full-duplex payload checking, an I²C combined read with clock stretching, an address NACK, and a separate firmware-only extension. Test data entered through the normal host link. The bench observes the external GPIO pins.
+- **Shifter performance.** All four modes passed a four-byte SPI burst at 10 MHz with a 60 MHz core on RTL and mapped gates. At 15 MHz the clock toggled, but received bytes were wrong with the modeled peer and two-stage input synchronizer. The test preloaded four TX bytes. The shifter's separate tests streamed 12 bytes with a concurrently serviced register interface, verified FIFO faults, and verified host STOP during a stuck SCL wait. The design has no autonomous wait timeout.
+- **PRU flexibility.** The single CPU handled a new edge-triggered 12-cycle pulse program using its GPIO, branch, and wait instructions. Tested pin-to-pin response was 4.1–5.9 core periods over eight arrival phases. The SPI firmware fits in 84 of 96 words and keeps the wire clock continuous across the four prequeued bytes. I²C firmware provides a bounded stretch timeout.
+- **PIO concurrency.** The same pulse workload held 3.1–3.9 core periods from the input edge to the output transition while the other lane was blocked on an empty FIFO. The blocked lane resumed correctly when given a byte. The candidate is the option to pursue if simultaneous protocol timing or armed edge response is the main demo. The staged PIO project uses 30 MHz as its initial physical target.
+
+The Tiny Tapeout support tool accepted all three 8×4 configurations and their top-level ports. The mapped-gate simulations use the IHP logical models with a local zero-delay alias for timing-check outputs that Icarus does not drive. The three-way comparison covers pre-layout behavior. The original shifter also has a [routed 60 MHz layout and verification report](docs/shifter-signoff.md).
+
+## Reactive revision
+
+The [reactive candidate](reactive/README.md) keeps the shifter and adds a programmable edge and deadline engine. It can run a timing-sensitive target on separate GPIOs while the shifter handles a steady transfer. Its serial example reacquires bit timing after a rate change, rejects malformed and corrupt frames, and reports gaps in verified packet sequence numbers. The 1-Wire example lets an unchanged driver exercise both a nominal DS18B20 transaction and a deliberately wrong checksum.
+
+## Reproduce
+
+```sh
+docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+python3 evaluation/run.py --mapped
+```
+
+The runner uses Icarus Verilog, Yosys, and OpenSTA through Docker. For a local installation, pass `--hdl ''`. The default run uses both clock settings. The `--mapped` run downloads standard-cell Liberty and simulation files from a [pinned IHP Open PDK revision](https://github.com/IHP-GmbH/IHP-Open-PDK/tree/1deb10be0fc4dcf7e0e96db6dc8cf40b1f51b838) and leaves logs and mapped netlists in `build/evaluation/`. The SPI speed sweep uses `first 3` and `second 3` in a copy of each shifter SPI fixture for 10 MHz, or two clocks in each phase for 15 MHz. Load those assembled images into the same 60 MHz pin bench with `+trial=spi`, `+mode=<0–3>`, and `+program=<hex file>`.
+
+```sh
+pio/tests/run.sh
+HDL_RUNNER="$PWD/evaluation/hdl" bash pru/tests/run.sh
+make -C shifter test HDL=../evaluation/hdl
+make -C shifter test HDL=../evaluation/hdl CLOCK_HZ=30000000
+```
+
+## Stage a Tiny Tapeout project
+
+```sh
+python3 evaluation/export_tt.py shifter --author 'Your name' --output build/shifter-next
+```
+
+Use `pio`, `shifter`, `pru`, or `reactive` to select an implementation. The exporter stages the sources, pinout, assembler, example programs, and a clock constraint from the [Tiny Tapeout CMOS5L template](https://github.com/TinyTapeout/ttihp-verilog-template/tree/3b87b05b738e62103995470f655c4d218d6407fb). Add the Tiny Tapeout tools in the staged project as `tt/` to regenerate the local flow configuration. Use `--clock-hz` to change the initial physical target. [Tiny Tapeout local hardening guide](https://www.tinytapeout.com/guides/local-hardening/)

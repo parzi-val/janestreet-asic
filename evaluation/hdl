@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+workspace=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+workdir=$(pwd -P)
+exec docker run --rm --network none \
+    --mount "type=bind,source=$workspace,target=$workspace" \
+    --workdir "$workdir" janestreet-asic-hdl "$@"

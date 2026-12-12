@@ -1,0 +1,180 @@
+# A break, 0x55 at the current baud, then sequence, payload and CRC8.
+# Framing and the recovery policy live in this program.
+.equ RX_PIN 6
+.equ BREAK_MIN 160us
+.equ MIN_PERIOD 2500ns
+.equ MAX_PERIOD 10us
+.equ FIXED_PERIOD 0
+.equ TOLERANCE 2
+.equ TOLERANCE_LIMIT 5
+.equ IDLE 900us
+.equ BYTE_GAP 120us
+
+    input RX_PIN
+    ldi r0 0
+    store r0 4              # have sequence anchor
+    store r0 5              # current verified rate
+    store r0 6              # idle-loss event already sent
+seek_break:
+    li r3 IDLE
+    timeout r3
+    marklow r0
+    bz idle_timeout
+    rise r1
+    bz idle_timeout
+    sub r1 r0
+    li r3 BREAK_MIN
+    cmp r1 r3
+    blt seek_break
+
+    li r3 BYTE_GAP
+    timeout r3
+    fall r0
+    bz bad_training
+    rise r1
+    bz bad_training
+    mov r2 r1
+    sub r2 r0
+    li r3 MIN_PERIOD
+    cmp r2 r3
+    blt bad_training
+    li r3 MAX_PERIOD
+    cmp r3 r2
+    blt bad_training
+    ldi r4 8
+train:
+    edge r0
+    bz bad_training
+    mov r3 r0
+    sub r3 r1
+    sub r3 r2
+    addi r3 TOLERANCE
+    cmpi r3 TOLERANCE_LIMIT
+    bge bad_training
+    mov r1 r0
+    addi r4 -1
+    bnz train
+
+    li r3 FIXED_PERIOD
+    cmpi r3 0
+    bz trained
+    mov r2 r3
+trained:
+    store r2 3
+    call r7 receive_byte
+    store r0 0
+    call r7 receive_byte
+    store r0 1
+    call r7 receive_byte
+    store r0 2
+    ldi r0 0
+    load r1 0
+    xor r0 r1
+    call r6 crc_byte
+    load r1 1
+    xor r0 r1
+    call r6 crc_byte
+    load r1 2
+    cmp r0 r1
+    bnz bad_checksum
+
+    load r0 4
+    cmpi r0 0
+    bz accept_frame
+    load r0 0
+    load r1 7
+    mov r2 r0
+    sub r2 r1
+    ldi r3 255
+    and r2 r3
+    bz accept_frame
+    cmpi r2 128
+    bge stale_frame
+    swap r1
+    or r1 r2
+    report 3 r1             # first missing sequence number and distance
+accept_frame:
+    load r0 0
+    addi r0 1
+    ldi r3 255
+    and r0 r3
+    store r0 7
+    ldi r0 1
+    store r0 4
+    load r2 3
+    load r0 5
+    cmp r2 r0
+    bz payload
+    report 1 r2             # timing accepted only with a valid frame
+    store r2 5
+payload:
+    load r1 0
+    swap r1
+    load r0 1
+    or r0 r1
+    report 2 r0
+    ldi r0 0
+    store r0 6
+    jmp seek_break
+stale_frame:
+    load r0 0
+    report 7 r0
+    jmp seek_break
+bad_checksum:
+    report 4 r1             # observed CRC, sequence field remains untrusted
+    jmp seek_break
+bad_training:
+    ldi r0 1
+    report 5 r0
+    jmp seek_break
+bad_character:
+    ldi r0 2
+    report 5 r0
+    jmp seek_break
+idle_timeout:
+    load r0 6
+    cmpi r0 0
+    bnz seek_break
+    ldi r0 1
+    store r0 6
+    report 6 r0
+    jmp seek_break
+
+# Returns an 8N1 byte. Sample at an absolute deadline calculated from the start edge.
+receive_byte:
+    fall r1
+    bz bad_character
+    load r2 3
+    mov r3 r2
+    shr r3
+    add r1 r3
+    until r1
+    sample r5
+    bbit bad_character
+    ldi r0 0
+    ldi r4 8
+read_bits:
+    add r1 r2
+    until r1
+    sample r5
+    ror8 r0
+    addi r4 -1
+    bnz read_bits
+    add r1 r2
+    until r1
+    sample r5
+    bnbit bad_character
+    ret r7
+
+# Bitwise CRC-8/MAXIM-DOW over sequence and payload, reflected polynomial 0x8c.
+crc_byte:
+    ldi r3 0x8c
+    ldi r4 8
+crc_bit:
+    shr r0
+    bnbit crc_next
+    xor r0 r3
+crc_next:
+    addi r4 -1
+    bnz crc_bit
+    ret r6

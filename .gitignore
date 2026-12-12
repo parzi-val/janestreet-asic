@@ -1,0 +1,6 @@
+/build/
+/shifter/build/
+/pio/tests/.build/
+__pycache__/
+*.vcd
+*.vvp

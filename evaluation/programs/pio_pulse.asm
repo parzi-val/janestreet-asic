@@ -1,0 +1,7 @@
+    set 0x10, 0, 0x10
+trigger:
+    wait 6, rise
+    set 0x10, 0x10, 0x10
+    delay 11
+    set 0x10, 0, 0x10
+    jmp trigger
