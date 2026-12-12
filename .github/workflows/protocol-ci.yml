@@ -1,0 +1,42 @@
+name: Protocol tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: protocol-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulate:
+    name: Simulate (${{ matrix.store }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [portable, sram]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the HDL tool image
+        run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+      - name: Run simulation suites
+        env:
+          PROGRAM_STORE: ${{ matrix.store }}
+        run: bash evaluation/run_ci.sh "$PROGRAM_STORE"
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: protocol-logs-${{ matrix.store }}
+          path: build/ci/${{ matrix.store }}/*.log
+          if-no-files-found: ignore
+          retention-days: 14

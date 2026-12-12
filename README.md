@@ -41,6 +41,21 @@ make -C shifter test HDL=../evaluation/hdl
 make -C shifter test HDL=../evaluation/hdl CLOCK_HZ=30000000
 ```
 
+## Continuous integration
+
+The [Protocol tests workflow](.github/workflows/protocol-ci.yml) runs on pull requests and pushes to `main`. It exercises the shared shifter and reactive pin suites, RC-5, and the stock OneWire driver at 30 and 60 MHz with both program stores. The SRAM job fetches the two functional models from the PDK revision used for the routed layout.
+
+After building the HDL image, run the same commands locally.
+
+```sh
+bash evaluation/run_ci.sh portable
+bash evaluation/run_ci.sh sram
+```
+
+The workflow uploads the command logs. Physical hardening and Tiny Tapeout precheck use the separate layout flow.
+
+New directions go under [`experiments/`](experiments/README.md) on their own branches.
+
 ## Stage a Tiny Tapeout project
 
 ```sh
