@@ -2,7 +2,7 @@
 
 The original prototypes are the [dual PIO engines](pio/README.md), the [PRU-style core](pru/README.md), and the [timer and shifter](shifter/README.md). The reactive design incorporates the shifter.
 
-[Fail on the third sensor read](third-read-fault/README.md) tests how a real 1-Wire driver handles a reproducible checksum fault.
+[Repeatable 1-Wire faults](third-read-fault/README.md) tests how a real driver handles a bad checksum and a silent reply.
 
 Start each new direction on a fresh branch from `main`. Keep its firmware, test fixtures, and short write-up under `experiments/<name>/`. Commit changes locally as each testable piece is ready.
 

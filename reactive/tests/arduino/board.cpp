@@ -28,6 +28,7 @@ void Board::tick(uint64_t count) {
         rtl.eval();
         rtl.clk = 1;
         rtl.eval();
+        if (rtl.uio_oe & bus_mask) ++drive_ticks;
     }
 }
 
@@ -67,6 +68,7 @@ uint32_t Board::read_register(uint8_t address) {
 
 void Board::upload(const char* image_path) {
     elapsed_ticks = 0;
+    drive_ticks = 0;
     peer_driving = false;
     peer_level = false;
     rtl.uio_in = 0xff;
