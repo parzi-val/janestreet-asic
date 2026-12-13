@@ -17,3 +17,7 @@ The demo board host sends four bits per handshake. `ui_in[3:0]` carries a nibble
 | `0x05` | Read and pop one RX FIFO byte. Poll RX availability before reading. |
 
 The dual PIO implementation uses `0x10` as the base for the second lane. Candidate-specific registers and program formats are documented with each implementation. GPIO inputs are synchronized to the core clock, so external signals need enough setup and hold time for the programmed sample point. The benchmark streams preloaded four-byte SPI bursts through the pins. Sustained host throughput depends on the board host's handshake rate and FIFO service.
+
+## Optional byte transfers
+
+Build with `TT_HOST_BYTE_FRAMES` to add opcode `2` for an 8-bit read and opcode `3` for an 8-bit write. These use the same two address nibbles, followed by two data nibbles in low-to-high order. The byte write zero-extends the value and commits on the second data beat. The byte read returns the low eight bits of the addressed register and performs its read side effect on the first data beat. Use the full-width opcodes for accesses that need the upper bits. Both frame widths use the same request and ACK timing and can be interleaved.
