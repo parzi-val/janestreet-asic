@@ -84,6 +84,9 @@ def instruction(op, args, names, clock_hz):
     if op == 'report':
         tag, dst = args
         return [0x9000 | (register(dst) << 9) | (number(tag, 0, 15) << 5)]
+    if op == 'recv':
+        [dst] = args
+        return [0xC000 | (register(dst) << 9)]
     if op in ('load', 'store'):
         dst, address = args
         return [0xB000 | (register(dst) << 9) | (int(op == 'store') << 8) | number(address, 0, 15)]

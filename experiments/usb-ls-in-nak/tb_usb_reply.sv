@@ -86,13 +86,14 @@ module tb_usb_reply;
     pullup(pins[0]);
     for (genvar p=1; p<8; p++) pulldown(pins[p]);
 
-    time bit_period, host_eop_end, turn_around;
+    time bit_period, host_eop_end, turn_around, nominal_eop;
     time minimum_reply = 260*TICK, maximum_reply = 0;
     string receive_program, nak_program;
     reg [1:0] symbol;
     integer replies = 0;
     integer tests_run = 0, fault_reports = 0;
-    integer rate_ppm = 0;
+    integer rate_ppm = 0, valid_eop_ps = 0;
+    integer case_count, reply_case;
     reg [31:0] report;
 
     task automatic send_bit(input bit payload_bit);
@@ -101,8 +102,11 @@ module tb_usb_reply;
         #(bit_period);
     endtask
 
-    task automatic send_token(input reg [7:0] pid, input reg [15:0] token_data, input time se0_duration);
+    task automatic send_token(
+        input reg [7:0] pid, input reg [15:0] token_data, input time se0_duration, input integer payload_bits
+    );
         reg [23:0] payload;
+        bit value;
         integer ones;
         symbol = J;
         peer_out[1:0] = symbol;
@@ -111,9 +115,10 @@ module tb_usb_reply;
         send_bit(1);
         ones = 1;
         payload = {token_data, pid};
-        for (integer j=0; j<24; j++) begin
-            send_bit(payload[j]);
-            ones = payload[j] ? ones + 1 : 0;
+        for (integer j=0; j<payload_bits; j++) begin
+            value = j < 24 && payload[j];
+            send_bit(value);
+            ones = value ? ones + 1 : 0;
             if (ones == 6) begin
                 send_bit(0);
                 ones = 0;
@@ -168,35 +173,46 @@ module tb_usb_reply;
             $fatal(1, "Pass both assembled firmware images");
         if ($value$plusargs("ppm=%d", rate_ppm)) ;
         bit_period = (real'(TICK) * BIT_TICKS) / (1.0 + real'(rate_ppm) / 1_000_000.0);
+        if ($value$plusargs("valid_eop_ps=%d", valid_eop_ps) && valid_eop_ps <= 0)
+            $fatal(1, "Valid EOP duration must be positive");
+        nominal_eop = valid_eop_ps ? time'(valid_eop_ps) : bit_period * 2;
+        case_count = $test$plusargs("edge_rx") ? 8 : 6;
+        reply_case = $test$plusargs("reply_address_1") ? 3 : 0;
 
         repeat (10) @(negedge clk);
         rst_n = 1;
         repeat (10) @(negedge clk);
         write_reg(OWNERSHIP, 4);
+        if ($test$plusargs("edge_rx")) begin
+            write_reg(8'h25, 32'h00782828); // 40 clocks per bit, 40–120 clocks for the delimiter.
+            write_reg(8'h24, 32'h00000107); // Synchronized GPIO 1:0, J=01, edge alignment enabled.
+        end
         load_program(nak_program, STREAM);
         load_program(receive_program, REACTION);
         write_reg(STREAM, 1);
         write_reg(REACTION, 1);
 
         for (integer phase=0; phase<16; phase++) begin
-            for (integer test_case=0; test_case<6; test_case++) begin
+            for (integer test_case=0; test_case<case_count; test_case++) begin
                 repeat (30) @(negedge clk);
                 #(phase*TICK/16);
                 case (test_case)
-                    0: send_token(IN_PID, 16'h1000, bit_period * 2); // Address 0, endpoint 0.
-                    1: send_token(IN_PID, 16'h9000, bit_period * 2); // Bad CRC.
-                    2: send_token(8'h68, 16'h1000, bit_period * 2);  // Bad PID.
-                    3: send_token(IN_PID, 16'he801, bit_period * 2); // Address 1, endpoint 0.
-                    4: send_token(IN_PID, 16'h47ff, bit_period * 2); // Address 127, endpoint 15, with stuffing.
-                    5: send_token(IN_PID, 16'h1000, 200_000);       // Short, invalid EOP.
+                    0: send_token(IN_PID, 16'h1000, nominal_eop, 24); // Address 0, endpoint 0.
+                    1: send_token(IN_PID, 16'h9000, nominal_eop, 24); // Bad CRC.
+                    2: send_token(8'h68, 16'h1000, nominal_eop, 24);  // Bad PID.
+                    3: send_token(IN_PID, 16'he801, nominal_eop, 24); // Address 1, endpoint 0.
+                    4: send_token(IN_PID, 16'h47ff, nominal_eop, 24); // Address 127, endpoint 15, with stuffing.
+                    5: send_token(IN_PID, 16'h1000, 200_000, 24);     // Short, invalid EOP.
+                    6: send_token(IN_PID, 16'h1000, nominal_eop, 16); // Truncated token data.
+                    7: send_token(IN_PID, 16'h1000, nominal_eop, 25); // Extra data before EOP.
                 endcase
                 repeat (1100) @(negedge clk);
-                if (replies != phase + 1)
+                if (replies != phase + (test_case >= reply_case))
                     $fatal(1, "Unexpected response count at phase %0d, case %0d", phase, test_case);
                 tests_run++;
             end
-            // Drain the reports after all six packets. Wire timing uses the firmware alone.
-            for (integer test_case=0; test_case<6; test_case++) begin
+            // Drain the reports after the packet group. Wire timing uses the firmware alone.
+            for (integer test_case=0; test_case<case_count; test_case++) begin
                 read_reg(EVENT, report);
                 if (report[19:16] !==
                     (test_case==0 || test_case==3 || test_case==4 ? 4'h1 : 4'h2))
@@ -204,6 +220,8 @@ module tb_usb_reply;
                            phase, test_case, report);
                 if (report[19:16] == 4'h2) fault_reports++;
             end
+            read_reg(8'h46, report);
+            if (report !== 0) $fatal(1, "Firmware overflowed the report queue");
         end
         $display("PASS low-speed IN/NAK at %0d ppm. %0d packets, %0d replies, %0d malformed packets rejected",
                  rate_ppm, tests_run, replies, fault_reports);

@@ -7,6 +7,11 @@ module reactive_engine (
     input wire [31:0] host_wdata,
     output reg [31:0] host_rdata,
     input wire [7:0] gpio_in,
+`ifdef REACTIVE_EDGE_RX
+    input wire edge_rx_ready,
+    input wire [2:0] edge_rx_data,
+    output wire edge_rx_take,
+`endif
     output wire [7:0] gpio_out, gpio_oe,
     output reg running
 );
@@ -58,6 +63,9 @@ module reactive_engine (
     wire active = running && !start && !stop;
     wire write_program = rst_n && host_wr && host_addr == 3 && !running;
     wire read_program = rst_n && active && fetch;
+`ifdef REACTIVE_EDGE_RX
+    assign edge_rx_take = rst_n && active && !fetch && opcode == 4'hc && edge_rx_ready;
+`endif
     wire pop = host_rd && host_addr == 5 && event_count != 0 && !start;
     wire report_event = active && !fetch && opcode == 4'h9;
     wire push = report_event && (event_count != 8 || pop);
@@ -338,6 +346,16 @@ module reactive_engine (
                             below <= operand_a < {8'h0, instruction[7:0]};
                         end
                         4'hb: if (!instruction[8]) registers[rd] <= scratch[instruction[3:0]];
+`ifdef REACTIVE_EDGE_RX
+                        4'hc: if (edge_rx_ready) begin
+                            registers[rd] <= {13'b0, edge_rx_data};
+                            last_bit <= edge_rx_data[1];
+                            zero <= edge_rx_data == 0;
+                        end else begin
+                            pc <= pc;
+                            fetch <= 0;
+                        end
+`endif
                         default: begin
                             fault <= 1;
                             running <= 0;
