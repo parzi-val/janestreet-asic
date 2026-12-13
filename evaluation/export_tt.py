@@ -18,6 +18,11 @@ TITLES = {
     "shifter": "Programmable timer and shifter",
     "pru": "Programmable protocol processor",
     "reactive": "Programmable link recovery and reactive protocol emulator",
+    "resident-pin-rules": "Programmable pin-event rules and serial target",
+}
+SRAM_CONFIG = {
+    "reactive": ("core.reaction.sram", "REACTIVE_IHP_SRAM"),
+    "resident-pin-rules": ("core.sram", "RULES_IHP_SRAM"),
 }
 WRAPPER = ROOT / "shared/tt_um_js_protocol_emulator.v"
 
@@ -47,20 +52,20 @@ def read_template(template, path):
         return response.read()
 
 
-def sram_settings():
+def sram_settings(candidate):
     source = json.loads(read_template(SRAM_TEMPLATE, "src/config.json"))
     keys = ("meta", "MACROS", "PDN_CFG", "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER",
             "ERROR_ON_PDN_VIOLATIONS", "RUN_MAGIC_DRC", "ERROR_ON_ILLEGAL_OVERLAPS",
             "FP_PDN_VPITCH", "FP_PDN_VWIDTH", "FP_PDN_VSPACING", "FP_PDN_VOFFSET")
     settings = {key.removeprefix("FP_"): source[key] for key in keys}
-    instance = "core.reaction.sram"
+    instance, define = SRAM_CONFIG[candidate]
     locations = settings["MACROS"][SRAM_CELL]["instances"]
     locations[instance] = locations.pop("sram")
     settings["PDN_MACRO_CONNECTIONS"] = [
         connection.replace("sram ", f"{instance} ", 1)
         for connection in source["PDN_MACRO_CONNECTIONS"]
     ]
-    settings["VERILOG_DEFINES"] = ["REACTIVE_IHP_SRAM"]
+    settings["VERILOG_DEFINES"] = [define]
     return settings
 
 
@@ -78,10 +83,10 @@ def export(candidate, destination, clock_hz, author, sram=False):
     config["CLOCK_PERIOD"] = 1e9 / clock_hz
     sram_files = {}
     if sram:
-        config.update(sram_settings())
+        config.update(sram_settings(candidate))
         for file in ("src/pdn_cfg.tcl", "src/sram_bb.v", "librelane_plugin_sram_pdn.py", "odb_stripes.py"):
             sram_files[file] = read_template(SRAM_TEMPLATE, file)
-    top = f"{WRAPPER.stem}_{candidate}"
+    top = f"{WRAPPER.stem}_{candidate.replace('-', '_')}"
     destination.mkdir(parents=True, exist_ok=False)
     src = destination / "src"
     src.mkdir()
@@ -102,11 +107,16 @@ def export(candidate, destination, clock_hz, author, sram=False):
     docs.mkdir()
     (docs / "info.md").write_text((candidate_dir / "README.md").read_text()
                                   + "\n" + (ROOT / "shared/host.md").read_text())
-    for path in ("tools", "examples"):
-        shutil.copytree(candidate_dir / path, destination / path, ignore=shutil.ignore_patterns("__pycache__"))
-        if candidate == "reactive":
-            shutil.copytree(shifter_dir / path, destination / "shifter" / path,
+    if candidate == "resident-pin-rules":
+        (destination / "tools").mkdir()
+        shutil.copy2(candidate_dir / "spi_program.py", destination / "tools")
+    else:
+        for path in ("tools", "examples"):
+            shutil.copytree(candidate_dir / path, destination / path,
                             ignore=shutil.ignore_patterns("__pycache__"))
+            if candidate == "reactive":
+                shutil.copytree(shifter_dir / path, destination / "shifter" / path,
+                                ignore=shutil.ignore_patterns("__pycache__"))
     if candidate == "reactive":
         holdout = ROOT / "reactive/holdout"
         shutil.copy2(holdout / "rc5_rx.asm", destination / "examples/rc5_rx.asm")
@@ -119,15 +129,15 @@ def main():
     parser.add_argument("candidate", choices=TITLES)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--clock-hz", type=int)
-    parser.add_argument("--sram", action="store_true", help="use the IHP SRAM macro for the reactive program store")
+    parser.add_argument("--sram", action="store_true", help="use the IHP SRAM macro for the program store")
     parser.add_argument("--author", default="Local evaluation prototype")
     args = parser.parse_args()
     default_clock = 30_000_000 if args.candidate == "pio" else 60_000_000
     clock_hz = args.clock_hz if args.clock_hz is not None else default_clock
     if clock_hz <= 0:
         parser.error("clock frequency must be positive")
-    if args.sram and args.candidate != "reactive":
-        parser.error("--sram requires the reactive candidate")
+    if args.sram and args.candidate not in SRAM_CONFIG:
+        parser.error("--sram requires the reactive or resident-pin-rules candidate")
     suffix = "-sram" if args.sram else ""
     destination = args.output or ROOT / "build" / f"tt-{args.candidate}{suffix}"
     export(args.candidate, destination, clock_hz, args.author, args.sram)
