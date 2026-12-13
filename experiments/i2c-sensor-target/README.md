@@ -6,6 +6,8 @@ The stock CircuitPython driver probes the address, checks both ID registers, and
 
 During the first temperature data byte, the shifter transmits a four-byte SPI mode 0 burst on GPIOs 0–3. The bench verifies all 32 transmitted bits, spacing between SPI clocks, four received bytes, and overlap with at least one I²C clock rise. It also checks open-drain behavior and that the target never drives SCL or a controller data or acknowledgment slot. The nominal and fault runs pass with both program stores at 30 and 60 MHz. SPI runs at 2.5 and 5 MHz respectively.
 
+The nominal and fault scenarios also passed at 60 MHz in zero-delay functional simulation of the exact routed GitHub submission netlist. [Tiny Tapeout build and precheck](https://github.com/parzi-val/janestreet-asic/actions/runs/49086478177)
+
 The register model serves fixed values and supports the pointer writes used by the test. The full sensor register file, alert output, clock stretching by the target, and hardware electrical timing are outside this experiment.
 
 ## Run the pin tests
