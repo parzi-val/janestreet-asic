@@ -63,7 +63,7 @@ def stream_sweep(sim, label, incumbent=False, vcd=None):
           flush=True)
 
 
-def spi_sweep(sim, label):
+def spi_sweep(sim, label, short_host=False):
     for mode in range(4):
         program = BUILD / f"spi-mode-{mode}.txt"
         (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
@@ -81,6 +81,13 @@ def spi_sweep(sim, label):
         if "SPI STREAM PASS" not in output:
             raise RuntimeError(f"Missing continuous SPI pass for {label} mode {mode}")
         print(label, output.splitlines()[0], flush=True)
+        if short_host:
+            output = simulate(sim, f"{label}-spi-{mode}-short-host", f"+spi_mode={mode}",
+                              f"+spi_program={program}", "+spi_continuous", "+short_host",
+                              "+spi_half_ps=66664", "+pad_ps=5000")
+            if "SPI STREAM PASS" not in output:
+                raise RuntimeError(f"Missing byte-frame SPI pass for {label} mode {mode}")
+            print(label, output.splitlines()[0], flush=True)
 
 
 def prepare_libraries(pdk):
@@ -196,12 +203,15 @@ def switching(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdk-libs", type=Path, help="CMOS5L libs.ref path for mapping and gate tests")
+    parser.add_argument("--short-host", action="store_true", help="enable and test 8-bit host frames")
     args = parser.parse_args()
     (ROOT / BUILD).mkdir(parents=True, exist_ok=True)
     models = BUILD / "models"
     fetch(ROOT / models)
     sram_model = [models / name for name in MODELS]
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
+    if args.short_host:
+        prototype.insert(0, "-DTT_HOST_BYTE_FRAMES")
     top = BUILD / "top-reactive.v"
     (ROOT / top).write_text((ROOT / WRAPPER).read_text()
                            .replace("candidate_core core", "reactive_candidate core", 1))
@@ -220,7 +230,7 @@ def main():
             raise RuntimeError(f"Missing collision pass for {label}")
         print(label, output.splitlines()[0], flush=True)
         stream_sweep(sim, label)
-        spi_sweep(sim, label)
+        spi_sweep(sim, label, args.short_host)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 
@@ -235,7 +245,7 @@ def main():
                 if "PASS 16 phases" not in output:
                     raise RuntimeError("Missing mapped collision pass")
                 print(label, output.splitlines()[0], flush=True)
-                spi_sweep(sim, label)
+                spi_sweep(sim, label, args.short_host)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)

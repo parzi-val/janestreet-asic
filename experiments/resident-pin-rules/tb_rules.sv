@@ -52,6 +52,26 @@ module tb_rules;
             $fatal(1, "Register %h returned %h, expected %h", address, value, expected);
     endtask
 
+    task automatic byte_transfer(input bit writing, input [7:0] address, input [7:0] value);
+        reg [3:0] ignored, low, high;
+        beat(1, writing ? 4'h3 : 4'h2, ignored);
+        beat(0, address[3:0], ignored);
+        beat(0, address[7:4], ignored);
+        beat(0, value[3:0], low);
+        beat(0, value[7:4], high);
+        if (!writing && {high, low} !== value)
+            $fatal(1, "Byte read of %h returned %h, expected %h", address, {high, low}, value);
+    endtask
+
+    task automatic abort_byte_write;
+        reg [3:0] ignored;
+        beat(1, 4'h3, ignored);
+        beat(0, 4'h6, ignored);
+        beat(0, 4'h0, ignored);
+        beat(0, 4'ha, ignored);
+        expect_reg(8'h06, 0); // The new frame aborts the half-written byte.
+    endtask
+
     function automatic [31:0] rule(
         input [1:0] event_id, input [4:0] state, input [4:0] next_state, input [1:0] drive
     );
@@ -344,7 +364,7 @@ module tb_rules;
         stream_rx = 8'hc7 ^ (byte_index * 73);
     endfunction
 
-    task automatic spi_continuous(input integer mode, input integer half_ps);
+    task automatic spi_continuous(input integer mode, input integer half_ps, input bit short_host);
         localparam integer BYTES = 32;
         integer clocked_bytes;
         reg [7:0] tx_byte, rx_byte, next_rx_byte;
@@ -354,6 +374,12 @@ module tb_rules;
         gpio[0] = mode[1];
         gpio[3] = 1;
         load_spi_rules();
+        if (short_host) begin
+            abort_byte_write();
+            byte_transfer(1, 8'h13, 8'hc9);
+            expect_reg(8'h13, 32'h000000c9);
+            byte_transfer(0, 8'h13, 8'hc9);
+        end
         for (integer index = 0; index < 4; index++)
             write_reg(8'h06, {24'b0, stream_tx(index)});
         write_reg(8'h00, 1);
@@ -380,9 +406,15 @@ module tb_rules;
                 for (integer index = 0; index < BYTES; index++) begin
                     wait (clocked_bytes > index);
                     service_start = $time;
-                    expect_reg(8'h07, {24'b0, stream_rx(index)});
-                    if (index + 4 < BYTES)
-                        write_reg(8'h06, {24'b0, stream_tx(index+4)});
+                    if (short_host) begin
+                        byte_transfer(0, 8'h07, stream_rx(index));
+                        if (index + 4 < BYTES)
+                            byte_transfer(1, 8'h06, stream_tx(index+4));
+                    end else begin
+                        expect_reg(8'h07, {24'b0, stream_rx(index)});
+                        if (index + 4 < BYTES)
+                            write_reg(8'h06, {24'b0, stream_tx(index+4)});
+                    end
                     if ($time - service_start > longest_service)
                         longest_service = $time - service_start;
                 end
@@ -391,8 +423,8 @@ module tb_rules;
         expect_reg(8'h06, 0);
         expect_reg(8'h04, 16*BYTES);
         write_reg(8'h00, 2);
-        $display("SPI STREAM PASS mode=%0d half_ps=%0d pad_ps=%0d bytes=%0d host_service_ps=%0d",
-                 mode, half_ps, pad_ps, BYTES, longest_service);
+        $display("SPI STREAM PASS mode=%0d half_ps=%0d pad_ps=%0d bytes=%0d host_service_ps=%0d short=%0d",
+                 mode, half_ps, pad_ps, BYTES, longest_service, short_host);
     endtask
 
     integer half, spi_mode, spi_half_ps;
@@ -412,7 +444,7 @@ module tb_rules;
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
                 $fatal(1, "Set +spi_half_ps for an SPI test");
             if ($test$plusargs("spi_continuous"))
-                spi_continuous(spi_mode, spi_half_ps);
+                spi_continuous(spi_mode, spi_half_ps, $test$plusargs("short_host"));
             else
                 spi_target(spi_mode, spi_half_ps);
         end else if ($value$plusargs("half=%d", half)) begin

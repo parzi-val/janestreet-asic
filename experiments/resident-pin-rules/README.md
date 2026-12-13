@@ -64,6 +64,10 @@ The measured edge margin is for ideal digital models with the stated extra delay
 
 A separate continuous test transferred 32 bytes in both directions at 4.29 MHz with the same added pin delays. The simulated host drained and refilled the FIFOs as the peer clocked. It took about 1.833 µs to read and write one byte through the full-width host handshake, compared with 1.867 µs for a wire byte at that rate. The mode 0 continuous test failed at 5 MHz, where a wire byte takes 1.600 µs. The short burst results use preloaded transmit data.
 
+## Byte-sized host frames
+
+The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) cut the simulated host read-and-refill pair to 0.833 µs. A 7.5 MHz wire byte occupies 1.067 µs. The portable RTL, SRAM-backed RTL, and mapped-gate tests all streamed 32 full-duplex bytes at that clock in all four SPI modes with 5 ns added per pin path. They mix full-width configuration and status with byte-sized FIFO accesses, and check that an interrupted byte write commits no data. The same pre-layout mapping estimated a 461 µm² increase in cell area. Actual sustained board throughput depends on the host's handshake service time.
+
 ## Reproduce
 
 From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
@@ -71,6 +75,7 @@ From the workspace root with the existing HDL image, run the portable and IHP SR
 ```sh
 python3 experiments/resident-pin-rules/run.py
 python3 experiments/resident-pin-rules/run.py --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+python3 experiments/resident-pin-rules/run.py --short-host --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
 ```
 
 The runner uses the two pinned SRAM functional models from protocol CI, and writes logs, mapped netlists and waveform traces under `build/resident-pin-rules/`.

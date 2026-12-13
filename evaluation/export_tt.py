@@ -69,7 +69,7 @@ def sram_settings(candidate):
     return settings
 
 
-def export(candidate, destination, clock_hz, author, sram=False):
+def export(candidate, destination, clock_hz, author, sram=False, byte_frames=False):
     experiments = ROOT / "experiments"
     candidate_dir = ROOT / candidate if candidate == "reactive" else experiments / candidate
     shifter_dir = experiments / "shifter"
@@ -86,6 +86,8 @@ def export(candidate, destination, clock_hz, author, sram=False):
         config.update(sram_settings(candidate))
         for file in ("src/pdn_cfg.tcl", "src/sram_bb.v", "librelane_plugin_sram_pdn.py", "odb_stripes.py"):
             sram_files[file] = read_template(SRAM_TEMPLATE, file)
+    if byte_frames:
+        config.setdefault("VERILOG_DEFINES", []).append("TT_HOST_BYTE_FRAMES")
     top = f"{WRAPPER.stem}_{candidate.replace('-', '_')}"
     destination.mkdir(parents=True, exist_ok=False)
     src = destination / "src"
@@ -130,6 +132,7 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--clock-hz", type=int)
     parser.add_argument("--sram", action="store_true", help="use the IHP SRAM macro for the program store")
+    parser.add_argument("--byte-frames", action="store_true", help="enable optional 8-bit host frames")
     parser.add_argument("--author", default="Local evaluation prototype")
     args = parser.parse_args()
     default_clock = 30_000_000 if args.candidate == "pio" else 60_000_000
@@ -140,7 +143,7 @@ def main():
         parser.error("--sram requires the reactive or resident-pin-rules candidate")
     suffix = "-sram" if args.sram else ""
     destination = args.output or ROOT / "build" / f"tt-{args.candidate}{suffix}"
-    export(args.candidate, destination, clock_hz, args.author, args.sram)
+    export(args.candidate, destination, clock_hz, args.author, args.sram, args.byte_frames)
     print(destination)
 
 
