@@ -205,9 +205,14 @@ def main():
     for path in dict.fromkeys(path.resolve() for path in [*paths, *args.adapter]):
         try:
             name, adapter = load_adapter(path)
-            if name in profiles:
-                raise ValueError(f"duplicate profile {name!r}")
-            profiles[name] = adapter
+            store, existing = profiles.get(name, (adapter[0], ()))
+            additions = adapter[1]
+            cases_in_use = {case for suite in existing for case in suite.passes}
+            suites_in_use = {suite.name for suite in existing}
+            for suite in additions:
+                if suite.name in suites_in_use or suite.passes.keys() & cases_in_use:
+                    raise ValueError(f"{name!r} already defines suite {suite.name!r} or one of its cases")
+            profiles[name] = (store, (*existing, *additions))
         except (OSError, ValueError, KeyError, TypeError, re.error) as exc:
             parser.error(f"{path}: {exc}")
     selected = list(dict.fromkeys(args.candidates or profiles))

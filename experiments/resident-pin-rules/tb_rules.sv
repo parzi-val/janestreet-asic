@@ -5,6 +5,8 @@
 `endif
 
 module tb_rules;
+    parameter bit FIRMWARE_TARGET = 0;
+    parameter integer SPI_SELECT_CLOCKS = 6;
     localparam integer TICK = 16666, BITS = 128;
     reg clk = 0, rst_n = 0, measure = 0;
     always #(TICK/2) clk = !clk;
@@ -258,6 +260,8 @@ module tb_rules;
         input integer mode, input integer phase, input integer half_ps, input integer index,
         input bit mosi_now, mosi_next, expected, kick_other_lane
     );
+        if ((enable_pads & 8'h0d) !== 0)
+            $fatal(1, "SPI target drove SCK, MOSI or CS");
         if (!mode[0])
             sample_miso(index, mode, phase, expected);
         if (kick_other_lane)
@@ -376,8 +380,12 @@ module tb_rules;
         stream_rx = 8'hc7 ^ (byte_index * 73);
     endfunction
 
-    task automatic spi_continuous(input integer mode, input integer half_ps, input bit short_host);
+    task automatic spi_continuous(
+        input integer mode, input integer half_ps, input bit short_host, input integer phase_ps
+    );
         localparam integer BYTES = 32;
+        localparam [7:0] TX = FIRMWARE_TARGET ? 8'h04 : 8'h06;
+        localparam [7:0] RX = FIRMWARE_TARGET ? 8'h05 : 8'h07;
         integer clocked_bytes;
         reg [7:0] tx_byte, rx_byte, next_rx_byte;
         time service_start, longest_service;
@@ -386,6 +394,8 @@ module tb_rules;
         gpio[0] = mode[1];
         gpio[3] = 1;
         load_spi_rules();
+        if (short_host && FIRMWARE_TARGET)
+            $fatal(1, "Firmware target expects full-width host frames");
         if (short_host) begin
             abort_byte_write();
             byte_transfer(1, 8'h13, 8'hc9);
@@ -393,23 +403,25 @@ module tb_rules;
             byte_transfer(0, 8'h13, 8'hc9);
         end
         for (integer index = 0; index < 4; index++)
-            write_reg(8'h06, {24'b0, stream_tx(index)});
+            write_reg(TX, {24'b0, stream_tx(index)});
         write_reg(8'h00, 1);
+        if (FIRMWARE_TARGET)
+            repeat (12) @(negedge clk); // Let firmware preload MISO and arm its CS wait.
         fork
             begin
                 @(posedge clk);
-                #50;
+                #(phase_ps);
                 rx_byte = stream_rx(0);
                 gpio[2] = rx_byte[wire_bit(7)];
                 measure = 1;
                 gpio[3] = 0;
-                #(6*TICK);
+                #(SPI_SELECT_CLOCKS*TICK);
                 for (integer index = 0; index < BYTES; index++) begin
                     tx_byte = stream_tx(index);
                     rx_byte = stream_rx(index);
                     next_rx_byte = stream_rx(index + 1);
                     for (integer i = 7; i >= 0; i--)
-                        transfer_spi_bit(mode, 50, half_ps, index*8 + i, rx_byte[wire_bit(i)],
+                        transfer_spi_bit(mode, phase_ps, half_ps, index*8 + i, rx_byte[wire_bit(i)],
                                          i > 0 ? rx_byte[wire_bit(i-1)] : next_rx_byte[wire_bit(7)],
                                          tx_byte[wire_bit(i)], 0);
                     clocked_bytes++;
@@ -426,17 +438,21 @@ module tb_rules;
                         if (index + 4 < BYTES)
                             byte_transfer(1, 8'h06, stream_tx(index+4));
                     end else begin
-                        expect_reg(8'h07, {24'b0, stream_rx(index)});
+                        expect_reg(RX, {24'b0, stream_rx(index)});
                         if (index + 4 < BYTES)
-                            write_reg(8'h06, {24'b0, stream_tx(index+4)});
+                            write_reg(TX, {24'b0, stream_tx(index+4)});
                     end
                     if ($time - service_start > longest_service)
                         longest_service = $time - service_start;
                 end
             end
         join
-        expect_reg(8'h06, 0);
-        expect_reg(8'h04, 16*BYTES);
+        if (FIRMWARE_TARGET) begin
+            expect_reg(8'h01, 3); // Running, TX space, no unread bytes or fault.
+        end else begin
+            expect_reg(8'h06, 0);
+            expect_reg(8'h04, 16*BYTES);
+        end
         write_reg(8'h00, 2);
         $display("SPI STREAM PASS mode=%0d half_ps=%0d pad_ps=%0d bytes=%0d host_service_ps=%0d short=%0d",
                  mode, half_ps, pad_ps, BYTES, longest_service, short_host);
@@ -459,10 +475,15 @@ module tb_rules;
             spi_lsb = $test$plusargs("spi_lsb");
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
                 $fatal(1, "Set +spi_half_ps for an SPI test");
-            if ($test$plusargs("spi_continuous"))
-                spi_continuous(spi_mode, spi_half_ps, $test$plusargs("short_host"));
-            else
+            if ($test$plusargs("spi_phase_sweep")) begin
+                for (integer phase = 0; phase < 16; phase++)
+                    spi_continuous(spi_mode, spi_half_ps, 0, 50 + TICK*phase/16);
+                $display("SPI PHASE SWEEP PASS mode=%0d phases=16 select_clocks=%0d", spi_mode, SPI_SELECT_CLOCKS);
+            end else if ($test$plusargs("spi_continuous")) begin
+                spi_continuous(spi_mode, spi_half_ps, $test$plusargs("short_host"), 50);
+            end else begin
                 spi_target(spi_mode, spi_half_ps);
+            end
         end else if ($value$plusargs("half=%d", half)) begin
             if (half < 1) $fatal(1, "A half interval must be at least one clock");
             stream(half, $test$plusargs("incumbent"));
@@ -478,7 +499,11 @@ module tb_rules;
     end
 
     initial begin
-        #(80_000*TICK);
+        integer sweep_half;
+        if ($test$plusargs("spi_phase_sweep") && $value$plusargs("spi_half_ps=%d", sweep_half))
+            #(16*(8_000*TICK + 512*sweep_half));
+        else
+            #(80_000*TICK);
         $fatal(1, "Test timed out");
     end
 endmodule

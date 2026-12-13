@@ -1,0 +1,21 @@
+{
+  "name": "reactive-portable",
+  "suites": [
+    {
+      "name": "spi-target",
+      "command": ["python3", "evaluation/spi_target.py", "reactive-portable"],
+      "passes": {
+        "spi-target": [
+          ["^SPI STREAM PASS mode=0 half_ps=249990 pad_ps=5000 bytes=32 host_service_ps=[0-9]+ short=0$", 16],
+          ["^SPI PHASE SWEEP PASS mode=0 phases=16 select_clocks=15$", 1],
+          ["^SPI STREAM PASS mode=1 half_ps=249990 pad_ps=5000 bytes=32 host_service_ps=[0-9]+ short=0$", 16],
+          ["^SPI PHASE SWEEP PASS mode=1 phases=16 select_clocks=15$", 1],
+          ["^SPI STREAM PASS mode=2 half_ps=249990 pad_ps=5000 bytes=32 host_service_ps=[0-9]+ short=0$", 16],
+          ["^SPI PHASE SWEEP PASS mode=2 phases=16 select_clocks=15$", 1],
+          ["^SPI STREAM PASS mode=3 half_ps=249990 pad_ps=5000 bytes=32 host_service_ps=[0-9]+ short=0$", 16],
+          ["^SPI PHASE SWEEP PASS mode=3 phases=16 select_clocks=15$", 1]
+        ]
+      }
+    }
+  ]
+}
