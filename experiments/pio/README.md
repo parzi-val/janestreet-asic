@@ -81,4 +81,6 @@ The shared RTL bench measures six SCK cycles per half-bit and 11 cycles at the b
 
 UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the programmed pulse test with the second lane waiting on its FIFO.
 
-Unported fixtures include SPI target streaming, adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
+The [SPI target fixture](../../evaluation/spi_target.py) passed 32 full-duplex bytes in all four modes at 2 MHz SCK, with 16 arrival phases, a modeled 10 ns pad round trip and 6 core clocks of CS setup. The mode-specific program waits on the peer’s SCK levels and uses the lane’s shift registers and FIFOs. The tested programs use a configured frame length.
+
+Unported fixtures include adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)

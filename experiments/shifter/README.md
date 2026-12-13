@@ -91,4 +91,6 @@ From this directory, these targets use Icarus Verilog and Yosys from PATH. With 
 
 UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the independent two-word framed link.
 
-Unported fixtures include SPI target streaming, adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
+The [SPI target fixture](../../evaluation/spi_target.py) passed 32 full-duplex bytes in all four modes at 2 MHz SCK, with 16 arrival phases, a modeled 10 ns pad round trip and 15 core clocks of CS setup. The program follows the external SCK using clock feedback and timer offsets calibrated to the peer rate. The tested programs use a configured frame length.
+
+Unported fixtures include adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
