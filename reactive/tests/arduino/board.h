@@ -27,6 +27,8 @@ private:
 
     uint8_t beat(bool start, uint8_t nibble);
     void write_register(uint8_t address, uint32_t data);
+    uint32_t read_raw_register(uint8_t address);
+    void program(const char* image_path);
 };
 
 extern Board board;

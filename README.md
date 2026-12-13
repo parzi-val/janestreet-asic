@@ -2,9 +2,9 @@
 
 A multi-agent system implemented the original candidates independently. Each candidate has writable on-chip program memory, a Python assembler, protocol firmware, and a common [Tiny Tapeout host link](shared/host.md).
 
-## Evaluation
+## Original three-way comparison
 
-The **timer and shifter** is the first candidate I would harden. It passed the same baseline as the other designs in 45% of the PRU's mapped cell area. Its firmware configures pin routing, clock and sample phases, electrical mode, bit order, and framing. An independent two-word framed link on GPIOs 5–7 exercised those controls outside the UART, SPI, and I²C fixtures.
+The **timer and shifter** led the initial comparison. It passed the same baseline as the other designs in 45% of the PRU's mapped cell area. Its firmware configures pin routing, clock and sample phases, electrical mode, bit order, and framing. An independent two-word framed link on GPIOs 5–7 exercised those controls outside the UART, SPI, and I²C fixtures.
 
 | Rank | Candidate | IHP cell area | Slow-corner slack at 60 MHz | Four-byte SPI at 60 MHz |
 |---|---|---:|---:|---|
@@ -21,9 +21,13 @@ Area is the sum of mapped IHP standard cells including the host wrapper. The tim
 
 The Tiny Tapeout support tool accepted all three 8×4 configurations and their top-level ports. The mapped-gate simulations use the IHP logical models with a local zero-delay alias for timing-check outputs that Icarus does not drive. The three-way comparison covers pre-layout behavior. The original shifter also has a [routed 60 MHz layout and verification report](docs/shifter-signoff.md).
 
-## Reactive revision
+## Current submission candidate
 
 The [reactive candidate](reactive/README.md) keeps the shifter and adds a programmable edge and deadline engine. It can run a timing-sensitive target on separate GPIOs while the shifter handles a steady transfer. Its serial example reacquires bit timing after a rate change, rejects malformed and corrupt frames, and reports gaps in verified packet sequence numbers. The 1-Wire example lets an unchanged driver exercise both a nominal DS18B20 transaction and a deliberately wrong checksum.
+
+## Compare protocol and demo coverage
+
+Run `python3 evaluation/coverage.py` after building the HDL image. It runs the common UART, SPI and I²C cases and the available extended demo fixtures. To evaluate a new design, register its firmware port and reuse the same protocol peer and checks. Results distinguish a passing test, a failed attempt, and a fixture awaiting a firmware port. [Coverage runner and adapters](evaluation/README.md)
 
 ## Reproduce
 

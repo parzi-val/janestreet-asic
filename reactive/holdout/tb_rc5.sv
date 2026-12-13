@@ -1,6 +1,10 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+`ifndef REACTIVE_TOP
+`define REACTIVE_TOP tt_um_js_protocol_emulator
+`endif
+
 module tb_rc5;
     parameter integer CLOCK_HZ = 60_000_000;
     localparam integer TICK = 10;
@@ -13,7 +17,7 @@ module tb_rc5;
     wire [7:0] uo, out, oe;
     wire [7:0] pins = {1'b1, envelope, 6'b111111};
 
-    tt_um_js_protocol_emulator dut (
+    `REACTIVE_TOP dut (
         .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
         .uio_in(pins), .uio_out(out), .uio_oe(oe)
     );
@@ -51,22 +55,33 @@ module tb_rc5;
         end
     endtask
 
+    task automatic raw_write_reg(input [7:0] address, input [31:0] data);
+        reg [31:0] unused;
+        host_access(1, address, data, unused);
+    endtask
+
+    task automatic raw_read_reg(input [7:0] address, output [31:0] data);
+        host_access(0, address, 0, data);
+    endtask
+
+    `include "evaluation/demo_host.svh"
+
     task automatic load_program(input string path);
         integer handle, got, words;
-        reg [31:0] word, unused;
+        reg [31:0] word;
         handle = $fopen(path, "r");
         if (!handle) $fatal(1, "Cannot open program %s", path);
-        host_access(1, 8'h42, 0, unused);
+        write_reg(8'h42, 0);
         words = 0;
         got = $fscanf(handle, "%h", word);
         while (got == 1) begin
-            host_access(1, 8'h43, word, unused);
+            write_reg(8'h43, word);
             words++;
             got = $fscanf(handle, "%h", word);
         end
         if (!words || !$feof(handle)) $fatal(1, "Invalid program %s", path);
         $fclose(handle);
-        host_access(1, 8'h40, 1, unused);
+        write_reg(8'h40, 1);
         $display("Loaded %0d words through host pins", words);
     endtask
 
@@ -89,7 +104,7 @@ module tb_rc5;
     task automatic check_frame(input [3:0] tag, input [13:0] frame,
                                input bit check_payload);
         reg [31:0] data;
-        host_access(0, 8'h45, 0, data);
+        read_reg(8'h45, data);
         if (data[31:16] !== {12'b0,tag} || (check_payload && data[15:0] !== {2'b0,frame}))
             $fatal(1, "Expected tag %h and frame %h, received %h", tag, frame, data);
     endtask
@@ -115,16 +130,16 @@ module tb_rc5;
         send_frame(EXTENDED, 910, -1);
         #(delay_us(3000));
 
-        host_access(0, 8'h41, 0, status);
+        read_reg(8'h41, status);
         if (status !== 32'h43)
             $fatal(1, "Expected four reports, running receiver and no fault, status=%h", status);
         check_frame(9, STANDARD, 1);
         check_frame(9, TOGGLED, 1);
         check_frame(10, 0, 0);
         check_frame(9, EXTENDED, 1);
-        host_access(0, 8'h41, 0, status);
+        read_reg(8'h41, status);
         if (status !== 32'h01) $fatal(1, "Unexpected report or fault, status=%h", status);
-        host_access(0, 8'h46, 0, status);
+        read_reg(8'h46, status);
         if (status !== 0) $fatal(1, "Dropped reports %0d", status);
         $display("PASS RC-5 core=%0d Hz accepted=%04h,%04h,%04h malformed=1",
                  CLOCK_HZ, STANDARD, TOGGLED, EXTENDED);

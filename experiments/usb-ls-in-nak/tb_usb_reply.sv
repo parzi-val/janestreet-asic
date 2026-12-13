@@ -1,6 +1,10 @@
 `timescale 1ps/1ps
 `default_nettype none
 
+`ifndef REACTIVE_TOP
+`define REACTIVE_TOP tt_um_js_protocol_emulator
+`endif
+
 module tb_usb_reply;
     localparam integer TICK = 16666, BIT_TICKS = 40;
     localparam [7:0] OWNERSHIP = 8'h20, STREAM = 8'h00, REACTION = 8'h40, EVENT = 8'h45;
@@ -23,7 +27,7 @@ module tb_usb_reply;
         assign pins[i] = peer_enable[i] ? peer_out[i] : 1'bz;
     end endgenerate
 
-    tt_um_js_protocol_emulator dut (
+    `REACTIVE_TOP dut (
         .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
         .uio_in(pins), .uio_out(out), .uio_oe(oe)
     );
@@ -41,7 +45,7 @@ module tb_usb_reply;
         response = uo[3:0];
     endtask
 
-    task automatic write_reg(input [7:0] address, input [31:0] data);
+    task automatic raw_write_reg(input [7:0] address, input [31:0] data);
         reg [3:0] unused;
         beat(1, 1, unused);
         beat(0, address[3:0], unused);
@@ -49,7 +53,7 @@ module tb_usb_reply;
         for (integer j=0; j<8; j++) beat(0, data[4*j+:4], unused);
     endtask
 
-    task automatic read_reg(input [7:0] address, output [31:0] data);
+    task automatic raw_read_reg(input [7:0] address, output [31:0] data);
         reg [3:0] unused, nibble;
         beat(1, 0, unused);
         beat(0, address[3:0], unused);
@@ -59,6 +63,8 @@ module tb_usb_reply;
             data[4*j+:4] = nibble;
         end
     endtask
+
+    `include "evaluation/demo_host.svh"
 
     task automatic load_program(input string path, input [7:0] base);
         integer handle, got, words;

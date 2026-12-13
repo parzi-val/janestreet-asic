@@ -55,7 +55,7 @@ module tb_target;
         reply = uo[3:0];
     endtask
 
-    task automatic write_reg(input [7:0] address, input [31:0] value);
+    task automatic raw_write_reg(input [7:0] address, input [31:0] value);
         reg [3:0] ignored;
         beat(1, 1, ignored);
         beat(0, address[3:0], ignored);
@@ -63,7 +63,7 @@ module tb_target;
         for (integer i = 0; i < 8; i++) beat(0, value[4*i+:4], ignored);
     endtask
 
-    task automatic read_reg(input [7:0] address, output [31:0] value);
+    task automatic raw_read_reg(input [7:0] address, output [31:0] value);
         reg [3:0] ignored, nibble;
         beat(1, 0, ignored);
         beat(0, address[3:0], ignored);
@@ -73,6 +73,8 @@ module tb_target;
             value[4*i+:4] = nibble;
         end
     endtask
+
+    `include "evaluation/demo_host.svh"
 
     task automatic upload(input string path, input [7:0] base);
         integer file_id, scanned, words;
