@@ -38,11 +38,17 @@ class Suite:
     passes: dict[str, tuple[tuple[str, int], ...]]
 
 
-def expected(*patterns, count=1):
-    return tuple((pattern, count) for pattern in patterns)
+def expected(*patterns):
+    return tuple((pattern, 1) for pattern in patterns)
 
 
 CLOCKS = (60_000_000, 30_000_000)
+FAULT_PROFILES = (
+    ("bad-crc", 0, 0),
+    ("bad-crc", 3, 0), ("bad-crc", 3, 1), ("bad-crc", 5, 0),
+    ("silent", 3, 0), ("silent", 3, 1), ("silent", 5, 0),
+    ("crc-then-silent", 3, 0), ("crc-then-silent", 3, 1), ("crc-then-silent", 3, 2),
+)
 BASELINE = {
     "uart": expected(*(rf" PASS uart_{op} at {clock} Hz$"
                        for clock in CLOCKS for op in ("tx", "rx"))),
@@ -72,12 +78,7 @@ def reactive_suites(store):
         Suite("faults", ("bash", "experiments/third-read-fault/run.sh", *options), {
             "driver-faults": expected(
                 *(rf"^PASS DallasTemperature @ {mhz} MHz, fault={profile}, read={read}, retry count={retry}$"
-                  for mhz in (60, 30) for profile, read, retry in (
-                      ("bad-crc", 0, 0),
-                      *((fault, position, retries) for fault in ("bad-crc", "silent")
-                        for position, retries in ((3, 0), (3, 1), (5, 0))),
-                      *(("crc-then-silent", 3, retries) for retries in (0, 1, 2)),
-                  ))
+                  for mhz in (60, 30) for profile, read, retry in FAULT_PROFILES)
             ),
         }),
         Suite("i2c-target", (sys.executable, "experiments/i2c-sensor-target/run.py", *options), {
@@ -127,6 +128,8 @@ def load_adapter(path):
                     raise ValueError(f"{case}: pass counts must be positive integers")
             passes[case] = tuple(map(tuple, rules))
             seen_cases.add(case)
+        if not passes:
+            raise ValueError(f"{suite_name}: declare at least one coverage case")
         suites.append(Suite(suite_name, tuple(command), passes))
         seen_suites.add(suite_name)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or not seen_cases:
@@ -136,15 +139,20 @@ def load_adapter(path):
 
 def evaluate(profiles, selected, cases):
     results = {}
+    requested = set(cases)
     for name in selected:
         store, suites = profiles[name]
         results[name] = {case: {"status": "UNPORTED"} for case in cases}
         folder = BUILD / name
         folder.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
-        if store == "sram" and any(suite.passes.keys() & set(cases) for suite in suites):
+        setup_error = None
+        if store == "sram" and any(suite.passes.keys() & requested for suite in suites):
             models = ROOT / "build/sram-models"
-            fetch(models)
+            try:
+                fetch(models)
+            except (OSError, ValueError) as exc:
+                setup_error = f"could not prepare the SRAM models: {exc}"
             env["REACTIVE_SRAM_MODELS"] = str(models)
         for suite in suites:
             exercised = {case: rules for case, rules in suite.passes.items() if case in cases}
@@ -152,17 +160,20 @@ def evaluate(profiles, selected, cases):
                 continue
             log = folder / f"{suite.name}.log"
             print(f"Running {name}/{suite.name}", file=sys.stderr, flush=True)
-            error = None
+            error = setup_error
             with log.open("w") as output:
-                try:
-                    process = subprocess.run(suite.args, cwd=ROOT, env=env, stdout=output,
-                                             stderr=subprocess.STDOUT, timeout=600)
-                    if process.returncode:
-                        error = f"command exited with status {process.returncode}"
-                except subprocess.TimeoutExpired:
-                    error = "command exceeded 600 seconds"
-                except OSError as exc:
-                    error = str(exc)
+                if error is None:
+                    try:
+                        process = subprocess.run(suite.args, cwd=ROOT, env=env, stdout=output,
+                                                 stderr=subprocess.STDOUT, timeout=600)
+                        if process.returncode:
+                            error = f"command exited with status {process.returncode}"
+                    except subprocess.TimeoutExpired:
+                        error = "command exceeded 600 seconds"
+                    except OSError as exc:
+                        error = str(exc)
+                if error:
+                    print(error, file=output)
             output = log.read_text(errors="replace")
             for case, rules in exercised.items():
                 checks = [(len(re.findall(pattern, output, re.MULTILINE)), count)
