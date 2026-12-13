@@ -1,8 +1,8 @@
-name: Resident SPI layout
+name: Resident SPI byte-frame layout
 
 on:
   push:
-    branches: [test/resident-spi-layout]
+    branches: [test/resident-short-host-layout]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Stage the 60 MHz SRAM project
         run: |
-          python3 evaluation/export_tt.py resident-pin-rules --sram --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
+          python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
           mv docs "$RUNNER_TEMP/repo-docs"
           cp -a "$RUNNER_TEMP/tinytapeout/." .
       - name: Build GDS
