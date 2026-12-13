@@ -52,7 +52,13 @@ bash evaluation/run_ci.sh portable
 bash evaluation/run_ci.sh sram
 ```
 
-The workflow uploads the command logs. Physical hardening and Tiny Tapeout precheck use the separate layout flow.
+The workflow uploads the command logs.
+
+The [Tiny Tapeout GDS workflow](.github/workflows/tinytapeout-gds.yml) stages the 8×4 reactive SRAM design at 60 MHz, hardens it with the official `ttihp27a` action, and runs the shuttle precheck on the resulting `tt_submission` artifact. It runs when the physical design inputs change and can also be started manually. Download `GDS_logs` for the hardening reports and `precheck_reports` for the shuttle checks.
+
+The hardening job pins LibreLane to `3.1.0.dev4`, the version used by the [passing Tiny Tapeout SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/actions/runs/42110088562). The current action default, `3.1.0rc1`, reported shorts where the power stripes cross Metal4 obstructions in the SRAM abstract. The same nine warnings reproduce on the example's routed database with the newer OpenROAD checker. The [physical verification notes](reactive/README.md#physical-verification) record the GDS inspection.
+
+If the GitHub build reaches its time limit, harden the same design locally with Tiny Tapeout's flow. Put the matching layout files on a separate branch at `gds/tt_um_js_protocol_emulator_reactive.gds` and `lef/tt_um_js_protocol_emulator_reactive.lef`. Run **Tiny Tapeout GDS** on that branch with **Package GDS and LEF from the selected ref** checked. The official custom GDS action packages the files and the same precheck job runs on them. [Jane Street's GDS guidance](https://blog.janestreet.com/protocol-emulator-asic-competition/#design)
 
 The original three prototypes and new directions live under [`experiments/`](experiments/README.md). Start each new direction on its own branch.
 
