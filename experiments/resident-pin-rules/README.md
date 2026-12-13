@@ -64,6 +64,10 @@ The measured edge margin is for ideal digital models with the stated extra delay
 
 A separate continuous test transferred 32 bytes in both directions at 4.29 MHz with the same added pin delays. The simulated host drained and refilled the FIFOs as the peer clocked. It took about 1.833 µs to read and write one byte through the full-width host handshake, compared with 1.867 µs for a wire byte at that rate. The mode 0 continuous test failed at 5 MHz, where a wire byte takes 1.600 µs. The short burst results use preloaded transmit data.
 
+## Routed build
+
+The 8×4 SRAM layout passed all ten Tiny Tapeout prechecks at the 60 MHz target. Extracted worst setup and hold slack were +6.432 ns and +0.119 ns. The routed design uses 0.1529 mm² of standard cells and SRAM. LVS matched, the final power-grid report connected both rails, and routing and antenna violation counts were zero. STA reports 77 maximum-fanout violations. The exact submission netlist passed the collision, pulse-stream and SPI functional pin tests, including the four-mode continuous test at 4.29 MHz. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/49118539273)
+
 ## Reproduce
 
 From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
