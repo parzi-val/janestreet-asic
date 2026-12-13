@@ -1,0 +1,15 @@
+{
+  "name": "pio",
+  "suites": [
+    {
+      "name": "onewire-spi",
+      "command": ["python3", "experiments/pio/tests/onewire/run.py"],
+      "passes": {
+        "onewire-spi": [
+          ["^PASS concurrent @ 60000000 Hz$", 1],
+          ["^PASS concurrent @ 30000000 Hz$", 1]
+        ]
+      }
+    }
+  ]
+}
