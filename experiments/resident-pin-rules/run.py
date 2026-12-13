@@ -16,6 +16,8 @@ sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
 from run import TOP, WRAPPER, functional_cell_models, run
 from spi_program import host_writes
+from uart_program import host_writes as uart_writes
+from onewire_program import host_writes as onewire_writes
 
 
 HDL = ["evaluation/hdl"]
@@ -61,6 +63,30 @@ def stream_sweep(sim, label, incumbent=False, vcd=None):
             raise RuntimeError(f"{label} lost or distorted bits at the required rate")
     print(f"{label} fastest verified pulse stream in sweep: {highest / 1_000_000:.3f} Mb/s",
           flush=True)
+
+
+def uart_sweep(sim, label):
+    program = BUILD / "uart.txt"
+    (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                        for addr, data in uart_writes()))
+    for byte_val in (0x00, 0xA5, 0xFF, 0x42):
+        name = f"{label}-uart-{byte_val:02x}"
+        output = simulate(sim, name, f"+uart_program={program}",
+                          f"+uart_byte={byte_val:02x}", "+uart_test")
+        if "UART PASS" not in output:
+            raise RuntimeError(f"Missing UART pass for {name}")
+        print(label, output.splitlines()[-2], flush=True)
+
+
+def onewire_sweep(sim, label):
+    program = BUILD / "onewire.txt"
+    (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                        for addr, data in onewire_writes()))
+    name = f"{label}-onewire"
+    output = simulate(sim, name, f"+onewire_program={program}", "+onewire_test")
+    if "ONEWIRE PASS" not in output:
+        raise RuntimeError(f"Missing 1-Wire pass for {name}")
+    print(label, output.splitlines()[-2], flush=True)
 
 
 def spi_sweep(sim, label):
@@ -221,6 +247,8 @@ def main():
         print(label, output.splitlines()[0], flush=True)
         stream_sweep(sim, label)
         spi_sweep(sim, label)
+        uart_sweep(sim, label)
+        onewire_sweep(sim, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 

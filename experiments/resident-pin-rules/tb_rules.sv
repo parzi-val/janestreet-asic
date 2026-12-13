@@ -395,6 +395,113 @@ module tb_rules;
                  mode, half_ps, pad_ps, BYTES, longest_service);
     endtask
 
+    // -------------------------------------------------------------------------
+    // UART receive: 8N1 115200 baud, prescaler=4, all 8 data-bit timeouts resident
+    // -------------------------------------------------------------------------
+    localparam integer UART_BIT_CLOCKS = 521;   // 60 MHz / 115200 ≈ 521
+
+    task automatic load_uart_rules;
+        string program_path;
+        integer file_id, scanned;
+        reg [7:0] address;
+        reg [31:0] value;
+        if (!$value$plusargs("uart_program=%s", program_path))
+            $fatal(1, "Set +uart_program for UART test");
+        file_id = $fopen(program_path, "r");
+        if (!file_id) $fatal(1, "Cannot open %s", program_path);
+        scanned = $fscanf(file_id, "%h %h", address, value);
+        while (scanned == 2) begin
+            write_reg(address, value);
+            scanned = $fscanf(file_id, "%h %h", address, value);
+        end
+        if (!$feof(file_id)) $fatal(1, "Invalid program file %s", program_path);
+        $fclose(file_id);
+    endtask
+
+    task automatic send_uart_byte(input [7:0] data);
+        gpio[0] = 0;
+        #(UART_BIT_CLOCKS * TICK);
+        for (integer i = 0; i < 8; i++) begin
+            gpio[0] = data[i];
+            #(UART_BIT_CLOCKS * TICK);
+        end
+        gpio[0] = 1;
+        #(UART_BIT_CLOCKS * TICK);
+    endtask
+
+    task automatic uart_receive;
+        integer uart_byte_arg;
+        reg [7:0] test_byte;
+        gpio[0] = 1;
+        gpio[7] = 1;    // always-active qualify pin for rule_serial
+        load_uart_rules();
+        write_reg(8'h00, 1);
+        repeat (4) @(negedge clk);
+        test_byte = $value$plusargs("uart_byte=%h", uart_byte_arg) ? uart_byte_arg[7:0] : 8'hA5;
+        send_uart_byte(test_byte);
+        // Allow stop-bit SRAM return and RX FIFO write to settle
+        repeat (60) @(negedge clk);
+        expect_reg(8'h07, {24'b0, test_byte});
+        write_reg(8'h00, 2);
+        $display("UART PASS byte=%02h baud=115200 prescaler=4", test_byte);
+    endtask
+
+    // -------------------------------------------------------------------------
+    // 1-Wire: reset + presence pulse timing, prescaler=255 (4.267 µs/tick)
+    // -------------------------------------------------------------------------
+    localparam integer OW_RESET_CLOCKS = 36_000;   // 600 µs at 60 MHz
+    localparam integer OW_DELAY_MAX_NS  = 60_000;
+    localparam integer OW_PULSE_MIN_NS  = 60_000;
+    localparam integer OW_PULSE_MAX_NS  = 240_000;
+
+    task automatic load_onewire_rules;
+        string program_path;
+        integer file_id, scanned;
+        reg [7:0] address;
+        reg [31:0] value;
+        if (!$value$plusargs("onewire_program=%s", program_path))
+            $fatal(1, "Set +onewire_program for 1-Wire test");
+        file_id = $fopen(program_path, "r");
+        if (!file_id) $fatal(1, "Cannot open %s", program_path);
+        scanned = $fscanf(file_id, "%h %h", address, value);
+        while (scanned == 2) begin
+            write_reg(address, value);
+            scanned = $fscanf(file_id, "%h %h", address, value);
+        end
+        if (!$feof(file_id)) $fatal(1, "Invalid program file %s", program_path);
+        $fclose(file_id);
+    endtask
+
+    task automatic onewire_presence;
+        time t_release, t_drive, t_release2;
+        time delay_ns, pulse_ns;
+        gpio[0] = 1;
+        load_onewire_rules();
+        write_reg(8'h00, 1);
+        repeat (4) @(negedge clk);
+
+        // Reset pulse: master holds bus low for 600 µs (36 000 clocks)
+        gpio[0] = 0;
+        #(OW_RESET_CLOCKS * TICK);
+        gpio[0] = 1;
+        t_release = $time;
+
+        // Presence pulse: target drives oe[0]=1, out[0]=0 (open-drain low)
+        wait (oe[0] === 1 && out[0] === 0);
+        t_drive = $time;
+        wait (oe[0] === 0);
+        t_release2 = $time;
+
+        delay_ns = (t_drive - t_release) / 1000;
+        pulse_ns  = (t_release2 - t_drive) / 1000;
+        if (delay_ns > OW_DELAY_MAX_NS)
+            $fatal(1, "1-Wire presence delay %0d ns exceeds 60 µs", delay_ns);
+        if (pulse_ns < OW_PULSE_MIN_NS || pulse_ns > OW_PULSE_MAX_NS)
+            $fatal(1, "1-Wire presence pulse %0d ns outside 60–240 µs", pulse_ns);
+        write_reg(8'h00, 2);
+        $display("ONEWIRE PASS delay=%0d_ns pulse=%0d_ns", delay_ns, pulse_ns);
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -415,6 +522,10 @@ module tb_rules;
                 spi_continuous(spi_mode, spi_half_ps);
             else
                 spi_target(spi_mode, spi_half_ps);
+        end else if ($test$plusargs("uart_test")) begin
+            uart_receive();
+        end else if ($test$plusargs("onewire_test")) begin
+            onewire_presence();
         end else if ($value$plusargs("half=%d", half)) begin
             if (half < 1) $fatal(1, "A half interval must be at least one clock");
             stream(half, $test$plusargs("incumbent"));
@@ -430,7 +541,7 @@ module tb_rules;
     end
 
     initial begin
-        #(80_000*TICK);
+        #(200_000*TICK);    // ~3.3 ms — covers 1-Wire 600 µs reset + presence
         $fatal(1, "Test timed out");
     end
 endmodule

@@ -21,14 +21,16 @@ module rule_lane #(
     reg [1:0] output_pin;
     reg [4:0] initial_state, state;
     reg [7:0] initial_timer, timer;
+    reg [15:0] prescaler, prescale_count;
     reg [1:0] drive;
     reg previous;
     reg [15:0] retired, dropped;
 
     wire pin_level = gpio_in[input_pin];
     wire edge_seen = pin_level != previous;
+    wire tick = prescale_count == 0;
     wire [1:0] event_code = edge_seen ? (pin_level ? 2'd1 : 2'd2) :
-                            timer == 1 ? 2'd3 : 2'd0;
+                            timer == 1 && tick ? 2'd3 : 2'd0;
     wire [6:0] key = {event_code, state};
     wire stop = host_wr && host_addr == 0 && host_wdata[1];
     wire start = host_wr && host_addr == 0 && host_wdata[0] && !running && !stop;
@@ -75,7 +77,7 @@ module rule_lane #(
         case (host_addr)
             1: host_rdata = {24'b0, state, pin_enabled, cold_pending, running};
             2: host_rdata = {22'b0, initial_state, output_pin, input_pin};
-            3: host_rdata = {24'b0, initial_timer};
+            3: host_rdata = {8'b0, prescaler, initial_timer};
             4: host_rdata = {dropped, retired};
             5: host_rdata = serial_config;
             6: host_rdata = fifo_status;
@@ -97,6 +99,8 @@ module rule_lane #(
             output_pin <= 0;
             initial_state <= 0;
             initial_timer <= 0;
+            prescaler <= 0;
+            prescale_count <= 0;
             previous <= 0;
             running <= 0;
             cold_pending <= 0;
@@ -112,7 +116,7 @@ module rule_lane #(
                 if (host_addr == 2)
                     {initial_state, output_pin, input_pin} <= host_wdata[9:0];
                 if (host_addr == 3)
-                    initial_timer <= host_wdata[7:0];
+                    {prescaler, initial_timer} <= host_wdata[23:0];
                 if (program_rule)
                     valid[host_addr[2:0]] <= host_wdata[14];
             end
@@ -125,11 +129,16 @@ module rule_lane #(
                 running <= 1;
                 state <= initial_state;
                 timer <= initial_timer;
+                prescale_count <= prescaler;
                 retired <= 0;
                 dropped <= 0;
             end else if (running) begin
-                if (timer != 0)
-                    timer <= timer - 1'b1;
+                if (prescale_count == 0) begin
+                    prescale_count <= prescaler;
+                    if (timer != 0) timer <= timer - 1'b1;
+                end else begin
+                    prescale_count <= prescale_count - 1'b1;
+                end
                 if (cold_pending && event_seen && dropped != 16'hffff)
                     dropped <= dropped + 1'b1;
 
