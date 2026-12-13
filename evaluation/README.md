@@ -12,22 +12,22 @@ The report goes to `build/protocol-coverage/results.md` and `results.json`, with
 
 ## Recorded results
 
-PIO, PRU and timer/shifter produced the same shared coverage, shown in one column. Both reactive program stores passed the same scenarios. The individual candidate pages retain their architecture-specific benchmarks.
+PIO, PRU and timer/shifter produced the same shared coverage, shown in one column. Both reactive program stores passed the same scenarios. Both resident-rule variants passed the SPI target fixture. The individual candidate pages retain their architecture-specific benchmarks.
 
-| Scenario | PIO, PRU and timer/shifter | Reactive portable and IHP SRAM |
-|---|---|---|
-| UART TX/RX | Pass | Pass |
-| SPI controller modes 0–3 | Pass | Pass |
-| I²C controller read, stretch and NACK | Pass | Pass |
-| SPI target streaming | Unported | Unported |
-| Adaptive serial and packet-loss reports | Unported | Pass |
-| 1-Wire sensor and checksum cases | Unported | Pass |
-| 1-Wire presence during SPI | Unported | Pass |
-| Stock Arduino OneWire driver | Unported | Pass |
-| DallasTemperature CRC, silence and retries | Unported | Pass |
-| MCP9808 target, injected NACK and concurrent SPI | Unported | Pass |
-| RC-5 holdout | Unported | Pass |
-| Low-speed USB IN-to-NAK | Unported | Pass |
+| Scenario | PIO, PRU and timer/shifter | Reactive portable and IHP SRAM | Resident rules, both host formats |
+|---|---|---|---|
+| UART TX/RX | Pass | Pass | Unported |
+| SPI controller modes 0–3 | Pass | Pass | Unported |
+| I²C controller read, stretch and NACK | Pass | Pass | Unported |
+| SPI target streaming | Unported | Unported | Pass |
+| Adaptive serial and packet-loss reports | Unported | Pass | Unported |
+| 1-Wire sensor and checksum cases | Unported | Pass | Unported |
+| 1-Wire presence during SPI | Unported | Pass | Unported |
+| Stock Arduino OneWire driver | Unported | Pass | Unported |
+| DallasTemperature CRC, silence and retries | Unported | Pass | Unported |
+| MCP9808 target, injected NACK and concurrent SPI | Unported | Pass | Unported |
+| RC-5 holdout | Unported | Pass | Unported |
+| Low-speed USB IN-to-NAK | Unported | Pass | Unported |
 
 ## Add an experiment
 

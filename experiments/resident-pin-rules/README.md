@@ -79,6 +79,12 @@ Both layouts passed all 10 Tiny Tapeout prechecks. Their extracted timing met th
 
 The SPI column records 32-byte streams in zero-delay simulations of the delivered routed netlists, with 5 ns added on each pin path. Both also retained the 20 Mb/s pulse benchmark. The byte-frame layout still reports four SRAM input slew violations at the slow corner, six SRAM output capacitance violations, and 77 fanout violations. The full-width layout reports eight capacitance and 77 fanout violations.
 
+## Shared coverage results
+
+Both resident-rule SPI revisions passed the target streaming fixture in all four modes with portable and SRAM-backed storage. The full-width host sustained 4.29 MHz and the byte-frame host sustained 7.5 MHz. Both ran at a 60 MHz core clock, with a modeled 10 ns round trip on the SPI pins. The archived pulse-only revision at `578db4d` also passed the 20 Mb/s pulse sweep and the resident-rule and SRAM collision checks in both RTL models.
+
+UART, SPI controller, I²C controller and target, adaptive serial, 1-Wire and driver faults, RC-5, and the low-speed USB reply remain unported for the resident engine. [Coverage matrix](../../evaluation/README.md#recorded-results)
+
 ## Reproduce
 
 From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
