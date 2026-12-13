@@ -88,6 +88,14 @@ def spi_sweep(sim, label, short_host=False):
             if "SPI STREAM PASS" not in output:
                 raise RuntimeError(f"Missing byte-frame SPI pass for {label} mode {mode}")
             print(label, output.splitlines()[0], flush=True)
+    program = BUILD / "spi-mode-0-lsb.txt"
+    (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                       for addr, data in host_writes(0, lsb_first=True)))
+    output = simulate(sim, f"{label}-spi-lsb", "+spi_mode=0", f"+spi_program={program}",
+                      "+spi_lsb", "+spi_half_ps=66664", "+pad_ps=5000")
+    if "SPI PASS" not in output:
+        raise RuntimeError(f"Missing LSB-first SPI pass for {label}")
+    print(label, "LSB-first", output.splitlines()[0], flush=True)
 
 
 def prepare_libraries(pdk):
@@ -200,15 +208,46 @@ def switching(path):
     return counts
 
 
+def compare_host_switching(sim):
+    for label, options in (("full", []), ("byte", ["+short_host"])):
+        trace = BUILD / f"spi-host-{label}.vcd"
+        output = simulate(sim, f"spi-host-{label}", "+spi_mode=0",
+                          f"+spi_program={BUILD / 'spi-mode-0.txt'}", "+spi_continuous",
+                          "+spi_half_ps=116662", "+pad_ps=5000", f"+vcd={trace}", *options)
+        if "SPI STREAM PASS" not in output:
+            raise RuntimeError(f"Missing matched-rate SPI pass for {label} host frames")
+        print(f"{label} host matched 32-byte full-duplex cell output transitions: "
+              f"{switching(trace)['cell']}", flush=True)
+
+
+def check_routed(netlist, pdk, sram_model, short_host):
+    _, models = prepare_libraries(pdk)
+    top = netlist.name.removesuffix(".nl.v").removesuffix(".v")
+    sim = compile_bench("routed", [f"-DRULES_TOP={top}", netlist, "-DFUNCTIONAL", *models, *sram_model])
+    output = simulate(sim, "routed")
+    if "PASS 16 phases" not in output:
+        raise RuntimeError("Missing routed collision pass")
+    print("routed", output.splitlines()[0], flush=True)
+    spi_sweep(sim, "routed", short_host)
+    stream_sweep(sim, "routed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdk-libs", type=Path, help="CMOS5L libs.ref path for mapping and gate tests")
     parser.add_argument("--short-host", action="store_true", help="enable and test 8-bit host frames")
+    parser.add_argument("--netlist", type=Path, help="test a routed unpowered netlist inside the workspace")
     args = parser.parse_args()
+    if args.netlist and not args.pdk_libs:
+        parser.error("--netlist requires --pdk-libs for the IHP functional gate models")
     (ROOT / BUILD).mkdir(parents=True, exist_ok=True)
     models = BUILD / "models"
     fetch(ROOT / models)
     sram_model = [models / name for name in MODELS]
+    if args.netlist:
+        check_routed(args.netlist.resolve().relative_to(ROOT), args.pdk_libs.resolve(),
+                     sram_model, args.short_host)
+        return
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
     if args.short_host:
         prototype.insert(0, "-DTT_HOST_BYTE_FRAMES")
@@ -246,6 +285,8 @@ def main():
                     raise RuntimeError("Missing mapped collision pass")
                 print(label, output.splitlines()[0], flush=True)
                 spi_sweep(sim, label, args.short_host)
+                if args.short_host:
+                    compare_host_switching(sim)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)

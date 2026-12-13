@@ -1,5 +1,8 @@
 `timescale 1ps/1ps
 `default_nettype none
+`ifndef RULES_TOP
+`define RULES_TOP tt_um_js_protocol_emulator
+`endif
 
 module tb_rules;
     localparam integer TICK = 16666, BITS = 128;
@@ -12,7 +15,7 @@ module tb_rules;
     assign #(pad_ps) output_pads = out;
     assign #(pad_ps) enable_pads = oe;
 
-    tt_um_js_protocol_emulator dut (
+    `RULES_TOP dut (
         .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
         .uio_in(input_pads), .uio_out(out), .uio_oe(oe)
     );
@@ -228,9 +231,14 @@ module tb_rules;
     endtask
 
     localparam [31:0] SPI_MOSI = 32'h962bc569, SPI_MISO = 32'h64d10be2;
+    bit spi_lsb = 0;
     time last_miso_change, min_setup = 64'hffffffffffffffff;
     always @(output_pads[1] or enable_pads[1])
         last_miso_change = $time;
+
+    function automatic integer wire_bit(input integer index);
+        wire_bit = spi_lsb ? index ^ 7 : index;
+    endfunction
 
     task automatic sample_miso(
         input integer index, input integer mode, input integer phase, input bit expected
@@ -275,13 +283,13 @@ module tb_rules;
     );
         @(posedge clk);
         #(phase);
-        gpio[2] = SPI_MOSI[31];
+        gpio[2] = SPI_MOSI[wire_bit(31)];
         gpio[3] = 0;
         #(6*TICK);
         for (integer index = 31; index >= 32-bits; index--)
-            transfer_spi_bit(mode, phase, half_ps, index, SPI_MOSI[index],
-                             index > 0 ? SPI_MOSI[index-1] : 1'b0,
-                             empty_tx || SPI_MISO[index], other_lane && index == 31);
+            transfer_spi_bit(mode, phase, half_ps, index, SPI_MOSI[wire_bit(index)],
+                             index > 0 ? SPI_MOSI[wire_bit(index-1)] : 1'b0,
+                             empty_tx || SPI_MISO[wire_bit(index)], other_lane && index == 31);
         deselect_spi();
     endtask
 
@@ -388,7 +396,8 @@ module tb_rules;
                 @(posedge clk);
                 #50;
                 rx_byte = stream_rx(0);
-                gpio[2] = rx_byte[7];
+                gpio[2] = rx_byte[wire_bit(7)];
+                measure = 1;
                 gpio[3] = 0;
                 #(6*TICK);
                 for (integer index = 0; index < BYTES; index++) begin
@@ -396,11 +405,13 @@ module tb_rules;
                     rx_byte = stream_rx(index);
                     next_rx_byte = stream_rx(index + 1);
                     for (integer i = 7; i >= 0; i--)
-                        transfer_spi_bit(mode, 50, half_ps, index*8 + i, rx_byte[i],
-                                         i > 0 ? rx_byte[i-1] : next_rx_byte[7], tx_byte[i], 0);
+                        transfer_spi_bit(mode, 50, half_ps, index*8 + i, rx_byte[wire_bit(i)],
+                                         i > 0 ? rx_byte[wire_bit(i-1)] : next_rx_byte[wire_bit(7)],
+                                         tx_byte[wire_bit(i)], 0);
                     clocked_bytes++;
                 end
                 deselect_spi();
+                measure = 0;
             end
             begin
                 for (integer index = 0; index < BYTES; index++) begin
@@ -441,6 +452,7 @@ module tb_rules;
         rst_n = 1;
         repeat (6) @(negedge clk);
         if ($value$plusargs("spi_mode=%d", spi_mode)) begin
+            spi_lsb = $test$plusargs("spi_lsb");
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
                 $fatal(1, "Set +spi_half_ps for an SPI test");
             if ($test$plusargs("spi_continuous"))

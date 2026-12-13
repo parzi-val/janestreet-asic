@@ -66,7 +66,7 @@ A separate continuous test transferred 32 bytes in both directions at 4.29 MHz w
 
 ## Byte-sized host frames
 
-The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) cut the simulated host read-and-refill pair to 0.833 µs. A 7.5 MHz wire byte occupies 1.067 µs. The portable RTL, SRAM-backed RTL, and mapped-gate tests all streamed 32 full-duplex bytes at that clock in all four SPI modes with 5 ns added per pin path. They mix full-width configuration and status with byte-sized FIFO accesses, and check that an interrupted byte write commits no data. The same pre-layout mapping estimated a 461 µm² increase in cell area. Actual sustained board throughput depends on the host's handshake service time.
+The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) cut the simulated host read-and-refill pair to 0.833 µs. A 7.5 MHz wire byte occupies 1.067 µs. The portable RTL, SRAM-backed RTL, and mapped-gate tests all streamed 32 full-duplex bytes at that clock in all four SPI modes with 5 ns added per pin path. They mix full-width configuration and status with byte-sized FIFO accesses, and check that an interrupted byte write commits no data. The same pre-layout mapping estimated a 461 µm² increase in cell area. At the matched 4.29 MHz rate, the byte frames reduced observed cell-output transitions from 169,579 to 135,009 over the same selected transaction. Actual sustained board throughput depends on the host's handshake service time.
 
 ## Reproduce
 
@@ -79,3 +79,5 @@ python3 experiments/resident-pin-rules/run.py --short-host --pdk-libs /path/to/i
 ```
 
 The runner uses the two pinned SRAM functional models from protocol CI, and writes logs, mapped netlists and waveform traces under `build/resident-pin-rules/`.
+
+Use `--netlist PATH` with `--pdk-libs` to repeat the functional pin tests on an unpowered routed Verilog netlist. Put the netlist inside the workspace and keep its top module name as its filename prefix. Include `--short-host` for a layout built with byte frames.
