@@ -1,0 +1,76 @@
+name: Tiny Tapeout GDS
+
+on:
+  push:
+    paths:
+      - '.github/workflows/tinytapeout-gds.yml'
+      - 'evaluation/export_tt.py'
+      - 'experiments/shifter/rtl/**'
+      - 'reactive/rtl/**'
+      - 'shared/**'
+  workflow_dispatch:
+    inputs:
+      local_layout:
+        description: Package GDS and LEF from the selected ref
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tinytapeout-gds-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gds:
+    name: Build and package GDS
+    runs-on: ubuntu-24.04
+    env:
+      TOP_MODULE: tt_um_js_protocol_emulator_reactive
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Stage the reactive SRAM project
+        run: |
+          python3 evaluation/export_tt.py reactive --sram --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
+          mv docs "$RUNNER_TEMP/repo-docs"
+          cp -a "$RUNNER_TEMP/tinytapeout/." .
+      - name: Harden with LibreLane
+        if: ${{ !inputs.local_layout }}
+        uses: TinyTapeout/tt-gds-action@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
+        with:
+          pdk: ihp-sg13cmos5l
+          # Tiny Tapeout's SRAM example used this release for its passing power-grid run.
+          # The newer checker reports SRAM Metal4 obstructions as shorts.
+          librelane-version: 3.1.0.dev4
+          tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
+      - name: Check local layout inputs
+        if: ${{ inputs.local_layout }}
+        run: |
+          for file in "gds/$TOP_MODULE.gds" "lef/$TOP_MODULE.lef"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing local Tiny Tapeout layout file $file"
+              exit 1
+            fi
+          done
+      - name: Package local layout
+        if: ${{ inputs.local_layout }}
+        uses: TinyTapeout/tt-gds-action/custom_gds@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
+        with:
+          pdk: ihp-sg13cmos5l
+          top_module: ${{ env.TOP_MODULE }}
+          gds_path: gds/${{ env.TOP_MODULE }}.gds
+          lef_path: lef/${{ env.TOP_MODULE }}.lef
+          tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
+
+  precheck:
+    name: Tiny Tapeout precheck
+    needs: gds
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run shuttle precheck on the packaged GDS
+        uses: TinyTapeout/tt-gds-action/precheck@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
+        with:
+          tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
