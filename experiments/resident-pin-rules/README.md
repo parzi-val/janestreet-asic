@@ -74,6 +74,17 @@ The measured edge margin is for ideal digital models with the stated extra delay
 
 A separate continuous test transferred 32 bytes in both directions at 4.29 MHz with the same added pin delays. The simulated host drained and refilled the FIFOs as the peer clocked. It took about 1.833 µs to read and write one byte through the full-width host handshake, compared with 1.867 µs for a wire byte at that rate. The mode 0 continuous test failed at 5 MHz, where a wire byte takes 1.600 µs. The short burst results use preloaded transmit data.
 
+### Byte-sized host frames
+
+The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) shorten FIFO reads and writes. Full-width frames continue to carry configuration and status. The shared bench runs the original 4.29 MHz stream and a 7.5 MHz stream with byte access on the same build, both as 32-byte full-duplex trials with 5 ns of delay on each pin path. It also checks an interrupted write, zero extension of a full byte write, and UART echo with full-width status and byte-sized FIFO transfers.
+
+```sh
+python3 experiments/resident-pin-rules/run.py --short-host
+python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames
+```
+
+Pass `--short-host` when replaying a netlist built with byte-sized frames.
+
 ## UART, I²C, and 1-Wire demos
 
 Load a register program while the relevant lanes are stopped. The examples expect a 60 MHz core clock.
@@ -123,6 +134,7 @@ From the workspace root with the existing HDL image, run the portable and IHP SR
 ```sh
 python3 experiments/resident-pin-rules/run.py
 python3 experiments/resident-pin-rules/run.py --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+python3 experiments/resident-pin-rules/run.py --short-host --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
 ```
 
 Use the submission artifact's Verilog and its PDK revision to replay the same pin tests on a routed build.
