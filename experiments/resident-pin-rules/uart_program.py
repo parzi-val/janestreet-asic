@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emit host register writes for 8N1 UART receive on GPIO 0, 115200 baud at 60 MHz.
 
-prescaler=4 (×5 clocks/tick = 83.33 ns): bit period = 104 ticks, 1.5× = 156 ticks.
+prescaler=4 (×5 clocks/tick = 83.33 ns): bit period = 104 ticks, centering = 0.5× = 52 ticks.
 8 resident rules cover the data-bit timeout+capture for states 2–9.
 SRAM covers start-bit detection, centering, and stop-bit dismiss.
 """
@@ -14,7 +14,7 @@ PRESCALER = 4           # ×5 clocks per tick
 TICK_NS = (PRESCALER + 1) * 1e9 / CLOCK_HZ  # 83.33 ns
 BAUD = 115_200
 BIT_TICKS = round(CLOCK_HZ / BAUD / (PRESCALER + 1))   # 104
-START_TICKS = round(BIT_TICKS * 1.5)                    # 156
+START_TICKS = round(BIT_TICKS * 0.5)                    # 52 — center in START, then 1× for bit0
 
 
 def rule_word(serial_flag, timer_continue, timer_reload, serial_op, next_state,
@@ -42,7 +42,7 @@ CAPTURE, EMIT = 1, 2
 def host_writes(baud=BAUD, clock_hz=CLOCK_HZ):
     prescaler = 4
     bit_ticks = round(clock_hz / baud / (prescaler + 1))
-    start_ticks = round(bit_ticks * 1.5)
+    start_ticks = round(bit_ticks * 0.5)
     writes = []
 
     # Lane 0: input=GPIO0 (RX), output=GPIO0 (unused for pure receive)
@@ -65,7 +65,7 @@ def host_writes(baud=BAUD, clock_hz=CLOCK_HZ):
     # SRAM address pointer
     writes.append((0x20, 0))
 
-    # SRAM: falling edge, state 0 → center at 1.5× bit period, state 1
+    # SRAM: falling edge, state 0 → center at 0.5× bit period (START center), state 1
     writes.append((0x20, sram_addr(0, FALL, 0)))
     writes.append((0x21, sram_action(0, start_ticks, 0, 1)))
 
@@ -77,6 +77,22 @@ def host_writes(baud=BAUD, clock_hz=CLOCK_HZ):
     writes.append((0x20, sram_addr(0, TIMEOUT, 10)))
     writes.append((0x21, sram_action(0, 0, 0, 0)))
 
+    # SRAM no-ops: edge events during timer-active states must NOT reset the timer.
+    # gpio[0] transitions on bit boundaries; without an entry the cold miss returns
+    # action=0 (timer_continue=0, timer_reload=0, state=0) which kills the frame.
+    # State 1 (centering): only a RISE is possible (bit0=1 raises gpio before timeout)
+    writes.append((0x20, sram_addr(0, RISE, 1)))
+    writes.append((0x21, sram_action(1, 0, 0, 1)))
+    # States 2–9 (data bits): consecutive bit transitions produce RISE or FALL edges
+    for s in range(2, 10):
+        writes.append((0x20, sram_addr(0, RISE, s)))
+        writes.append((0x21, sram_action(1, 0, 0, s)))
+        writes.append((0x20, sram_addr(0, FALL, s)))
+        writes.append((0x21, sram_action(1, 0, 0, s)))
+    # State 10 (stop bit window): bit7→stop RISE possible if bit7=0
+    writes.append((0x20, sram_addr(0, RISE, 10)))
+    writes.append((0x21, sram_action(1, 0, 0, 10)))
+
     return writes
 
 
@@ -86,7 +102,7 @@ if __name__ == "__main__":
     parser.add_argument("--clock-hz", type=int, default=CLOCK_HZ)
     args = parser.parse_args()
     print(f"# BIT_TICKS={round(args.clock_hz/args.baud/(PRESCALER+1))} "
-          f"START_TICKS={round(args.clock_hz/args.baud/(PRESCALER+1)*1.5)} "
+          f"START_TICKS={round(args.clock_hz/args.baud/(PRESCALER+1)*0.5)} "
           f"PRESCALER={PRESCALER}")
     for address, value in host_writes(args.baud, args.clock_hz):
         print(f"{address:02x} {value:08x}")
