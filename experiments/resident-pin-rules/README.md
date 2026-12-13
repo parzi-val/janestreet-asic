@@ -47,7 +47,7 @@ The table records the original pin-rule prototype before the serial actions were
 
 ## SPI target
 
-Two loaded rules select which clock edge captures MOSI and which edge emits MISO. SCK, MISO, MOSI, and active-low select are on GPIOs 0–3, respectively. GPIOs 4–7 remain available for the second lane. To produce the mode 0 register writes as address and value pairs, run:
+Two loaded rules select which clock edge captures MOSI and which edge emits MISO. SCK, MISO, MOSI, and active-low select are on GPIOs 0–3, respectively. GPIOs 4–7 remain available for the second lane. Generate the mode 0 register writes with the following command.
 
 ```sh
 python3 experiments/resident-pin-rules/spi_program.py 0
@@ -61,6 +61,8 @@ Load these pairs while stopped, preload TX via register `0x06`, and start lane 0
 | 7.5 MHz | 5 ns | 7.549 ns |
 
 The measured edge margin is for ideal digital models with the stated extra delay. The serial revision maps to 0.1118 mm² including SRAM, with +4.458 ns worst pre-layout max-delay slack at 60 MHz. It retains the earlier 20 Mb/s pulse benchmark result. The SPI test uses a preloaded four-byte burst. UART, I²C, and board-level timing are open for this engine.
+
+A separate continuous test transferred 32 bytes in both directions at 4.29 MHz with the same added pin delays. The simulated host drained and refilled the FIFOs as the peer clocked. It took about 1.833 µs to read and write one byte through the full-width host handshake, compared with 1.867 µs for a wire byte at that rate. The mode 0 continuous test failed at 5 MHz, where a wire byte takes 1.600 µs. The short burst results use preloaded transmit data.
 
 ## Reproduce
 

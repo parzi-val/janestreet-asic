@@ -75,6 +75,12 @@ def spi_sweep(sim, label):
             if "SPI PASS" not in output:
                 raise RuntimeError(f"Missing SPI pass for {name}")
             print(label, output.splitlines()[0], flush=True)
+        output = simulate(sim, f"{label}-spi-{mode}-continuous", f"+spi_mode={mode}",
+                          f"+spi_program={program}", "+spi_continuous", "+spi_half_ps=116662",
+                          "+pad_ps=5000")
+        if "SPI STREAM PASS" not in output:
+            raise RuntimeError(f"Missing continuous SPI pass for {label} mode {mode}")
+        print(label, output.splitlines()[0], flush=True)
 
 
 def prepare_libraries(pdk):

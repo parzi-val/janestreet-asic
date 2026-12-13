@@ -213,15 +213,40 @@ module tb_rules;
         last_miso_change = $time;
 
     task automatic sample_miso(
-        input integer index, input integer mode, input integer phase, input bit empty_tx
+        input integer index, input integer mode, input integer phase, input bit expected
     );
-        bit expected;
-        expected = empty_tx || SPI_MISO[index];
         if (enable_pads[1] !== 1 || output_pads[1] !== expected)
             $fatal(1, "SPI mode %0d phase %0d bit %0d MISO=%b, expected %b",
                    mode, phase, index, output_pads[1], expected);
         if ($time - last_miso_change < min_setup)
             min_setup = $time - last_miso_change;
+    endtask
+
+    task automatic transfer_spi_bit(
+        input integer mode, input integer phase, input integer half_ps, input integer index,
+        input bit mosi_now, mosi_next, expected, kick_other_lane
+    );
+        if (!mode[0])
+            sample_miso(index, mode, phase, expected);
+        if (kick_other_lane)
+            gpio[4] = 1;
+        if (mode[0])
+            gpio[2] = mosi_now;
+        gpio[0] = !mode[1];
+        #(half_ps);
+        if (mode[0])
+            sample_miso(index, mode, phase, expected);
+        gpio[0] = mode[1];
+        if (!mode[0])
+            gpio[2] = mosi_next;
+        #(half_ps);
+    endtask
+
+    task automatic deselect_spi;
+        gpio[3] = 1;
+        #(5*TICK);
+        if (enable_pads[1] !== 0)
+            $fatal(1, "Target held MISO after deselection");
     endtask
 
     task automatic spi_frame(
@@ -233,26 +258,11 @@ module tb_rules;
         gpio[2] = SPI_MOSI[31];
         gpio[3] = 0;
         #(6*TICK);
-        for (integer index = 31; index >= 32-bits; index--) begin
-            if (!(mode & 1))
-                sample_miso(index, mode, phase, empty_tx);
-            if (other_lane && index == 31)
-                gpio[4] = 1; // Overlaps the first clock edge and goes to SRAM.
-            if (mode & 1)
-                gpio[2] = SPI_MOSI[index];
-            gpio[0] = !mode[1];
-            #(half_ps);
-            if (mode & 1)
-                sample_miso(index, mode, phase, empty_tx);
-            gpio[0] = mode[1];
-            if (!(mode & 1) && index > 0)
-                gpio[2] = SPI_MOSI[index-1];
-            #(half_ps);
-        end
-        gpio[3] = 1;
-        #(5*TICK);
-        if (enable_pads[1] !== 0)
-            $fatal(1, "Target held MISO after deselection");
+        for (integer index = 31; index >= 32-bits; index--)
+            transfer_spi_bit(mode, phase, half_ps, index, SPI_MOSI[index],
+                             index > 0 ? SPI_MOSI[index-1] : 1'b0,
+                             empty_tx || SPI_MISO[index], other_lane && index == 31);
+        deselect_spi();
     endtask
 
     task automatic load_spi_rules;
@@ -326,6 +336,65 @@ module tb_rules;
                  mode, half_ps, pad_ps, min_setup);
     endtask
 
+    function automatic [7:0] stream_tx(input integer byte_index);
+        stream_tx = 8'h3b ^ (byte_index * 37);
+    endfunction
+
+    function automatic [7:0] stream_rx(input integer byte_index);
+        stream_rx = 8'hc7 ^ (byte_index * 73);
+    endfunction
+
+    task automatic spi_continuous(input integer mode, input integer half_ps);
+        localparam integer BYTES = 32;
+        integer clocked_bytes;
+        reg [7:0] tx_byte, rx_byte, next_rx_byte;
+        time service_start, longest_service;
+        clocked_bytes = 0;
+        longest_service = 0;
+        gpio[0] = mode[1];
+        gpio[3] = 1;
+        load_spi_rules();
+        for (integer index = 0; index < 4; index++)
+            write_reg(8'h06, {24'b0, stream_tx(index)});
+        write_reg(8'h00, 1);
+        fork
+            begin
+                @(posedge clk);
+                #50;
+                rx_byte = stream_rx(0);
+                gpio[2] = rx_byte[7];
+                gpio[3] = 0;
+                #(6*TICK);
+                for (integer index = 0; index < BYTES; index++) begin
+                    tx_byte = stream_tx(index);
+                    rx_byte = stream_rx(index);
+                    next_rx_byte = stream_rx(index + 1);
+                    for (integer i = 7; i >= 0; i--)
+                        transfer_spi_bit(mode, 50, half_ps, index*8 + i, rx_byte[i],
+                                         i > 0 ? rx_byte[i-1] : next_rx_byte[7], tx_byte[i], 0);
+                    clocked_bytes++;
+                end
+                deselect_spi();
+            end
+            begin
+                for (integer index = 0; index < BYTES; index++) begin
+                    wait (clocked_bytes > index);
+                    service_start = $time;
+                    expect_reg(8'h07, {24'b0, stream_rx(index)});
+                    if (index + 4 < BYTES)
+                        write_reg(8'h06, {24'b0, stream_tx(index+4)});
+                    if ($time - service_start > longest_service)
+                        longest_service = $time - service_start;
+                end
+            end
+        join
+        expect_reg(8'h06, 0);
+        expect_reg(8'h04, 16*BYTES);
+        write_reg(8'h00, 2);
+        $display("SPI STREAM PASS mode=%0d half_ps=%0d pad_ps=%0d bytes=%0d host_service_ps=%0d",
+                 mode, half_ps, pad_ps, BYTES, longest_service);
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -342,7 +411,10 @@ module tb_rules;
         if ($value$plusargs("spi_mode=%d", spi_mode)) begin
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
                 $fatal(1, "Set +spi_half_ps for an SPI test");
-            spi_target(spi_mode, spi_half_ps);
+            if ($test$plusargs("spi_continuous"))
+                spi_continuous(spi_mode, spi_half_ps);
+            else
+                spi_target(spi_mode, spi_half_ps);
         end else if ($value$plusargs("half=%d", half)) begin
             if (half < 1) $fatal(1, "A half interval must be at least one clock");
             stream(half, $test$plusargs("incumbent"));
