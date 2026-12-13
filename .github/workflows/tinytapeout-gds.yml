@@ -1,4 +1,4 @@
-name: Tiny Tapeout GDS
+name: Tiny Tapeout edge-recovery USB layout
 
 on:
   push:
@@ -32,9 +32,9 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Stage the reactive SRAM project
+      - name: Stage the reactive SRAM project with edge recovery
         run: |
-          python3 evaluation/export_tt.py reactive --sram --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
+          python3 evaluation/export_tt.py reactive --sram --edge-rx --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
           mv docs "$RUNNER_TEMP/repo-docs"
           cp -a "$RUNNER_TEMP/tinytapeout/." .
       - name: Harden with LibreLane
