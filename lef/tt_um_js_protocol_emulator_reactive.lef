@@ -1,0 +1,855 @@
+VERSION 5.7 ;
+  NOWIREEXTENSIONATPIN ON ;
+  DIVIDERCHAR "/" ;
+  BUSBITCHARS "[]" ;
+MACRO tt_um_js_protocol_emulator_reactive
+  CLASS BLOCK ;
+  FOREIGN tt_um_js_protocol_emulator_reactive ;
+  ORIGIN 0.000 0.000 ;
+  SIZE 1724.160 BY 710.640 ;
+  PIN VGND
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER Metal4 ;
+        RECT 13.240 3.780 16.050 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 35.720 3.780 38.530 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 58.200 3.780 61.010 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 80.680 3.780 83.490 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 102.330 3.780 105.140 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 138.380 3.780 141.190 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 148.790 3.780 151.600 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 182.510 3.780 185.320 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 193.750 3.780 196.560 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 204.990 3.780 207.800 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 227.470 3.780 230.280 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 283.360 3.560 285.460 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 328.320 3.560 330.420 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 373.280 3.560 375.380 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 418.240 3.560 420.340 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 463.200 3.560 465.300 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 508.160 3.560 510.260 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 553.120 3.560 555.220 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 598.080 3.560 600.180 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 643.040 3.560 645.140 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 688.000 3.560 690.100 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 732.960 3.560 735.060 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 777.920 3.560 780.020 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 822.880 3.560 824.980 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 867.840 3.560 869.940 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 912.800 3.560 914.900 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 957.760 3.560 959.860 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1002.720 3.560 1004.820 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1047.680 3.560 1049.780 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1092.640 3.560 1094.740 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1137.600 3.560 1139.700 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1182.560 3.560 1184.660 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1227.520 3.560 1229.620 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1272.480 3.560 1274.580 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1317.440 3.560 1319.540 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1362.400 3.560 1364.500 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1407.360 3.560 1409.460 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1452.320 3.560 1454.420 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1497.280 3.560 1499.380 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1542.240 3.560 1544.340 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1587.200 3.560 1589.300 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1632.160 3.560 1634.260 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1677.120 3.560 1679.220 707.080 ;
+    END
+  END VGND
+  PIN VPWR
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER Metal4 ;
+        RECT 7.620 3.780 10.430 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 30.100 3.780 32.910 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 52.580 3.780 55.390 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 75.060 3.780 77.870 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 107.480 3.780 110.290 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 133.230 3.780 136.040 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 154.410 3.780 157.220 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 176.890 3.780 179.700 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 188.130 3.780 190.940 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 199.370 3.780 202.180 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 233.090 3.780 235.900 706.860 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 277.740 3.560 279.840 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 322.700 3.560 324.800 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 367.660 3.560 369.760 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 412.620 3.560 414.720 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 457.580 3.560 459.680 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 502.540 3.560 504.640 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 547.500 3.560 549.600 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 592.460 3.560 594.560 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 637.420 3.560 639.520 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 682.380 3.560 684.480 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 727.340 3.560 729.440 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 772.300 3.560 774.400 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 817.260 3.560 819.360 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 862.220 3.560 864.320 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 907.180 3.560 909.280 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 952.140 3.560 954.240 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 997.100 3.560 999.200 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1042.060 3.560 1044.160 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1087.020 3.560 1089.120 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1131.980 3.560 1134.080 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1176.940 3.560 1179.040 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1221.900 3.560 1224.000 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1266.860 3.560 1268.960 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1311.820 3.560 1313.920 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1356.780 3.560 1358.880 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1401.740 3.560 1403.840 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1446.700 3.560 1448.800 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1491.660 3.560 1493.760 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1536.620 3.560 1538.720 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1581.580 3.560 1583.680 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1626.540 3.560 1628.640 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1671.500 3.560 1673.600 707.080 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 1716.460 3.560 1718.560 707.080 ;
+    END
+  END VPWR
+  PIN clk
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 2.176200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 187.050 709.640 187.350 710.640 ;
+    END
+  END clk
+  PIN ena
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 190.890 709.640 191.190 710.640 ;
+    END
+  END ena
+  PIN rst_n
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 183.210 709.640 183.510 710.640 ;
+    END
+  END rst_n
+  PIN ui_in[0]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 179.370 709.640 179.670 710.640 ;
+    END
+  END ui_in[0]
+  PIN ui_in[1]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 175.530 709.640 175.830 710.640 ;
+    END
+  END ui_in[1]
+  PIN ui_in[2]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 171.690 709.640 171.990 710.640 ;
+    END
+  END ui_in[2]
+  PIN ui_in[3]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 167.850 709.640 168.150 710.640 ;
+    END
+  END ui_in[3]
+  PIN ui_in[4]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 164.010 709.640 164.310 710.640 ;
+    END
+  END ui_in[4]
+  PIN ui_in[5]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 160.170 709.640 160.470 710.640 ;
+    END
+  END ui_in[5]
+  PIN ui_in[6]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER Metal4 ;
+        RECT 156.330 709.640 156.630 710.640 ;
+    END
+  END ui_in[6]
+  PIN ui_in[7]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER Metal4 ;
+        RECT 152.490 709.640 152.790 710.640 ;
+    END
+  END ui_in[7]
+  PIN uio_in[0]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 148.650 709.640 148.950 710.640 ;
+    END
+  END uio_in[0]
+  PIN uio_in[1]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 144.810 709.640 145.110 710.640 ;
+    END
+  END uio_in[1]
+  PIN uio_in[2]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 140.970 709.640 141.270 710.640 ;
+    END
+  END uio_in[2]
+  PIN uio_in[3]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 137.130 709.640 137.430 710.640 ;
+    END
+  END uio_in[3]
+  PIN uio_in[4]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 133.290 709.640 133.590 710.640 ;
+    END
+  END uio_in[4]
+  PIN uio_in[5]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 129.450 709.640 129.750 710.640 ;
+    END
+  END uio_in[5]
+  PIN uio_in[6]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 125.610 709.640 125.910 710.640 ;
+    END
+  END uio_in[6]
+  PIN uio_in[7]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.180700 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 121.770 709.640 122.070 710.640 ;
+    END
+  END uio_in[7]
+  PIN uio_oe[0]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.662000 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 56.490 709.640 56.790 710.640 ;
+    END
+  END uio_oe[0]
+  PIN uio_oe[1]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.632400 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 52.650 709.640 52.950 710.640 ;
+    END
+  END uio_oe[1]
+  PIN uio_oe[2]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.662000 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 48.810 709.640 49.110 710.640 ;
+    END
+  END uio_oe[2]
+  PIN uio_oe[3]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.662000 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 44.970 709.640 45.270 710.640 ;
+    END
+  END uio_oe[3]
+  PIN uio_oe[4]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.662000 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 41.130 709.640 41.430 710.640 ;
+    END
+  END uio_oe[4]
+  PIN uio_oe[5]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.632400 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 37.290 709.640 37.590 710.640 ;
+    END
+  END uio_oe[5]
+  PIN uio_oe[6]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.662000 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 33.450 709.640 33.750 710.640 ;
+    END
+  END uio_oe[6]
+  PIN uio_oe[7]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.662000 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 29.610 709.640 29.910 710.640 ;
+    END
+  END uio_oe[7]
+  PIN uio_out[0]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.677200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 87.210 709.640 87.510 710.640 ;
+    END
+  END uio_out[0]
+  PIN uio_out[1]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.677200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 83.370 709.640 83.670 710.640 ;
+    END
+  END uio_out[1]
+  PIN uio_out[2]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.677200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 79.530 709.640 79.830 710.640 ;
+    END
+  END uio_out[2]
+  PIN uio_out[3]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.677200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 75.690 709.640 75.990 710.640 ;
+    END
+  END uio_out[3]
+  PIN uio_out[4]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.677200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 71.850 709.640 72.150 710.640 ;
+    END
+  END uio_out[4]
+  PIN uio_out[5]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.677200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 68.010 709.640 68.310 710.640 ;
+    END
+  END uio_out[5]
+  PIN uio_out[6]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.677200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 64.170 709.640 64.470 710.640 ;
+    END
+  END uio_out[6]
+  PIN uio_out[7]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.615900 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 60.330 709.640 60.630 710.640 ;
+    END
+  END uio_out[7]
+  PIN uo_out[0]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.632400 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 117.930 709.640 118.230 710.640 ;
+    END
+  END uo_out[0]
+  PIN uo_out[1]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.632400 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 114.090 709.640 114.390 710.640 ;
+    END
+  END uo_out[1]
+  PIN uo_out[2]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.632400 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 110.250 709.640 110.550 710.640 ;
+    END
+  END uo_out[2]
+  PIN uo_out[3]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.632400 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 106.410 709.640 106.710 710.640 ;
+    END
+  END uo_out[3]
+  PIN uo_out[4]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.632400 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 102.570 709.640 102.870 710.640 ;
+    END
+  END uo_out[4]
+  PIN uo_out[5]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.299200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 98.730 709.640 99.030 710.640 ;
+    END
+  END uo_out[5]
+  PIN uo_out[6]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.299200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 94.890 709.640 95.190 710.640 ;
+    END
+  END uo_out[6]
+  PIN uo_out[7]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.299200 ;
+    PORT
+      LAYER Metal4 ;
+        RECT 91.050 709.640 91.350 710.640 ;
+    END
+  END uo_out[7]
+  OBS
+      LAYER GatPoly ;
+        RECT 2.880 3.630 1721.280 707.010 ;
+      LAYER Metal1 ;
+        RECT 2.880 3.560 1721.280 707.080 ;
+      LAYER Metal2 ;
+        RECT 0.375 3.635 1718.430 709.945 ;
+      LAYER Metal3 ;
+        RECT 0.335 3.680 1718.475 709.900 ;
+      LAYER Metal4 ;
+        RECT 6.140 709.430 29.400 709.640 ;
+        RECT 30.120 709.430 33.240 709.640 ;
+        RECT 33.960 709.430 37.080 709.640 ;
+        RECT 37.800 709.430 40.920 709.640 ;
+        RECT 41.640 709.430 44.760 709.640 ;
+        RECT 45.480 709.430 48.600 709.640 ;
+        RECT 49.320 709.430 52.440 709.640 ;
+        RECT 53.160 709.430 56.280 709.640 ;
+        RECT 57.000 709.430 60.120 709.640 ;
+        RECT 60.840 709.430 63.960 709.640 ;
+        RECT 64.680 709.430 67.800 709.640 ;
+        RECT 68.520 709.430 71.640 709.640 ;
+        RECT 72.360 709.430 75.480 709.640 ;
+        RECT 76.200 709.430 79.320 709.640 ;
+        RECT 80.040 709.430 83.160 709.640 ;
+        RECT 83.880 709.430 87.000 709.640 ;
+        RECT 87.720 709.430 90.840 709.640 ;
+        RECT 91.560 709.430 94.680 709.640 ;
+        RECT 95.400 709.430 98.520 709.640 ;
+        RECT 99.240 709.430 102.360 709.640 ;
+        RECT 103.080 709.430 106.200 709.640 ;
+        RECT 106.920 709.430 110.040 709.640 ;
+        RECT 110.760 709.430 113.880 709.640 ;
+        RECT 114.600 709.430 117.720 709.640 ;
+        RECT 118.440 709.430 121.560 709.640 ;
+        RECT 122.280 709.430 125.400 709.640 ;
+        RECT 126.120 709.430 129.240 709.640 ;
+        RECT 129.960 709.430 133.080 709.640 ;
+        RECT 133.800 709.430 136.920 709.640 ;
+        RECT 137.640 709.430 140.760 709.640 ;
+        RECT 141.480 709.430 144.600 709.640 ;
+        RECT 145.320 709.430 148.440 709.640 ;
+        RECT 149.160 709.430 152.280 709.640 ;
+        RECT 153.000 709.430 156.120 709.640 ;
+        RECT 156.840 709.430 159.960 709.640 ;
+        RECT 160.680 709.430 163.800 709.640 ;
+        RECT 164.520 709.430 167.640 709.640 ;
+        RECT 168.360 709.430 171.480 709.640 ;
+        RECT 172.200 709.430 175.320 709.640 ;
+        RECT 176.040 709.430 179.160 709.640 ;
+        RECT 179.880 709.430 183.000 709.640 ;
+        RECT 183.720 709.430 186.840 709.640 ;
+        RECT 187.560 709.430 190.680 709.640 ;
+        RECT 191.400 709.430 735.940 709.640 ;
+        RECT 6.140 707.290 735.940 709.430 ;
+        RECT 6.140 707.070 277.530 707.290 ;
+        RECT 6.140 3.780 7.410 707.070 ;
+        RECT 10.640 3.780 13.030 707.070 ;
+        RECT 16.260 3.780 29.890 707.070 ;
+        RECT 33.120 3.780 35.510 707.070 ;
+        RECT 38.740 3.780 52.370 707.070 ;
+        RECT 55.600 3.780 57.990 707.070 ;
+        RECT 61.220 3.780 74.850 707.070 ;
+        RECT 78.080 3.780 80.470 707.070 ;
+        RECT 83.700 3.780 102.120 707.070 ;
+        RECT 105.350 3.780 107.270 707.070 ;
+        RECT 110.500 3.780 133.020 707.070 ;
+        RECT 136.250 3.780 138.170 707.070 ;
+        RECT 141.400 3.780 148.580 707.070 ;
+        RECT 151.810 3.780 154.200 707.070 ;
+        RECT 157.430 3.780 176.680 707.070 ;
+        RECT 179.910 3.780 182.300 707.070 ;
+        RECT 185.530 3.780 187.920 707.070 ;
+        RECT 191.150 3.780 193.540 707.070 ;
+        RECT 196.770 3.780 199.160 707.070 ;
+        RECT 202.390 3.780 204.780 707.070 ;
+        RECT 208.010 3.780 227.260 707.070 ;
+        RECT 230.490 3.780 232.880 707.070 ;
+        RECT 236.110 3.780 277.530 707.070 ;
+        RECT 280.050 3.780 283.150 707.290 ;
+        RECT 285.670 3.780 322.490 707.290 ;
+        RECT 325.010 3.780 328.110 707.290 ;
+        RECT 330.630 3.780 367.450 707.290 ;
+        RECT 369.970 3.780 373.070 707.290 ;
+        RECT 375.590 3.780 412.410 707.290 ;
+        RECT 414.930 3.780 418.030 707.290 ;
+        RECT 420.550 3.780 457.370 707.290 ;
+        RECT 459.890 3.780 462.990 707.290 ;
+        RECT 465.510 3.780 502.330 707.290 ;
+        RECT 504.850 3.780 507.950 707.290 ;
+        RECT 510.470 3.780 547.290 707.290 ;
+        RECT 549.810 3.780 552.910 707.290 ;
+        RECT 555.430 3.780 592.250 707.290 ;
+        RECT 594.770 3.780 597.870 707.290 ;
+        RECT 600.390 3.780 637.210 707.290 ;
+        RECT 639.730 3.780 642.830 707.290 ;
+        RECT 645.350 3.780 682.170 707.290 ;
+        RECT 684.690 3.780 687.790 707.290 ;
+        RECT 690.310 3.780 727.130 707.290 ;
+        RECT 729.650 3.780 732.750 707.290 ;
+        RECT 735.270 3.780 735.940 707.290 ;
+  END
+END tt_um_js_protocol_emulator_reactive
+END LIBRARY
+

@@ -38,13 +38,13 @@ jobs:
           mv docs "$RUNNER_TEMP/repo-docs"
           cp -a "$RUNNER_TEMP/tinytapeout/." .
       - name: Harden with LibreLane
-        if: ${{ !inputs.local_layout }}
+        if: ${{ github.event_name != 'push' && !inputs.local_layout }}
         uses: TinyTapeout/tt-gds-action@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
         with:
           pdk: ihp-sg13cmos5l
           tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
       - name: Check local layout inputs
-        if: ${{ inputs.local_layout }}
+        if: ${{ github.event_name == 'push' || inputs.local_layout }}
         run: |
           for file in "gds/$TOP_MODULE.gds" "lef/$TOP_MODULE.lef"; do
             if [[ ! -s "$file" ]]; then
@@ -53,7 +53,7 @@ jobs:
             fi
           done
       - name: Package local layout
-        if: ${{ inputs.local_layout }}
+        if: ${{ github.event_name == 'push' || inputs.local_layout }}
         uses: TinyTapeout/tt-gds-action/custom_gds@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
         with:
           pdk: ihp-sg13cmos5l
