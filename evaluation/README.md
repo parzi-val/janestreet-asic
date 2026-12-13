@@ -10,6 +10,25 @@ python3 evaluation/coverage.py reactive-sram shifter --case driver-faults --case
 
 The report goes to `build/protocol-coverage/results.md` and `results.json`, with a log per profile and suite. `PASS` means the fixture returned successfully and supplied the expected evidence for the row. `FAIL` means an attempted suite failed or its expected evidence was incomplete. `UNPORTED` means the profile has no equivalent implementation of that scenario in this evaluation. The runner exits nonzero for `FAIL`. UART, SPI controller, I²C controller, and the reactive demos use 30 MHz and 60 MHz core settings. The USB reply fixture uses 60 MHz and three peer rate offsets. These coverage rows describe simulation. Routed builds and silicon measurements have separate evidence.
 
+## Recorded results
+
+PIO, PRU and timer/shifter produced the same shared coverage, shown in one column. Both reactive program stores passed the same scenarios. The individual candidate pages retain their architecture-specific benchmarks.
+
+| Scenario | PIO, PRU and timer/shifter | Reactive portable and IHP SRAM |
+|---|---|---|
+| UART TX/RX | Pass | Pass |
+| SPI controller modes 0–3 | Pass | Pass |
+| I²C controller read, stretch and NACK | Pass | Pass |
+| SPI target streaming | Unported | Unported |
+| Adaptive serial and packet-loss reports | Unported | Pass |
+| 1-Wire sensor and checksum cases | Unported | Pass |
+| 1-Wire presence during SPI | Unported | Pass |
+| Stock Arduino OneWire driver | Unported | Pass |
+| DallasTemperature CRC, silence and retries | Unported | Pass |
+| MCP9808 target, injected NACK and concurrent SPI | Unported | Pass |
+| RC-5 holdout | Unported | Pass |
+| Low-speed USB IN-to-NAK | Unported | Pass |
+
 ## Add an experiment
 
 Port the demo firmware to the candidate's ISA and preserve the same peer, wire vectors, expected behavior, and timing checks. Use the candidate's normal Tiny Tapeout top and load programs through its documented host interface. The original tests provide the contracts for pin assignment, start/stop, and any required telemetry.

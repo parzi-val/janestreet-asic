@@ -86,3 +86,9 @@ make synth
 ```
 
 From this directory, these targets use Icarus Verilog and Yosys from PATH. With the workspace tool container use `HDL=../../evaluation/hdl`. The candidate suite checks four- and twelve-byte SPI bursts in every mode, FIFO underflow and overrun, stretched I²C repeated START and each target-NACK path, host STOP during a stretch, UART TX/RX framing, and the independent framed-link configuration. The peer models feed a two-stage input synchronizer. The tests establish the clock-cycle behavior in simulation. Synthesis checks the core's structural validity. Physical area, pad timing, and routed timing require the target flow.
+
+## Shared coverage results
+
+UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the independent two-word framed link.
+
+Unported fixtures include SPI target streaming, adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
