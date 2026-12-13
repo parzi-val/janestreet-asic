@@ -87,6 +87,10 @@ python3 reactive/holdout/run.py --sram
 
 The SRAM tests use the IHP functional models under `build/physical-pdk/ihp-sg13cmos5l/libs.ref`. The exporter stages the macro placement, black box, and power-stripe plugin from a pinned Tiny Tapeout example. For local hardening, attach the Tiny Tapeout support tools as `tt/`, run `python tt/tt_tool.py --pdk ihp-sg13cmos5l --create-user-config`, and launch LibreLane from the staged project root with that directory on `PYTHONPATH` so it discovers the plugin. [Tiny Tapeout CMOS5L SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/tree/15ac9bc8560384d1ca7b24e5df0b7b82357d98db)
 
+## Shared coverage results
+
+The portable and IHP SRAM-backed simulations passed 11 coverage rows each. They passed UART TX/RX, all four SPI controller modes, I²C controller read, stretch and NACK, adaptive serial and packet-loss reporting, and the 1-Wire wire and stock-driver cases. They also passed 1-Wire presence during SPI, DallasTemperature failure and retry tests, the stock-driver I²C target during SPI, RC-5, and low-speed USB IN-to-NAK. SPI target streaming remains unported for this design. [Coverage matrix](../evaluation/README.md#recorded-results)
+
 ## Physical verification
 
 The 8×4 IHP SG13CMOS5L SRAM layout routed at 60 MHz in LibreLane 3.1.0rc1. Extracted timing across three process corners gave +1.125 ns worst setup slack and +0.083 ns worst hold slack. OpenROAD reported zero final routing violations and zero antenna-violating nets. The routed layout uses 0.215 mm² of standard cells and 0.028 mm² of SRAM. The KLayout GDS SHA-256 is `96be54b05cb1a3cb9c5dbf9b7bbccef49ad72bc4792d340c72219fe281b8a15a`.

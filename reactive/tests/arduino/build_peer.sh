@@ -20,21 +20,27 @@ fi
 [ "$(git -C "$library" rev-parse HEAD)" = "$revision" ]
 git -C "$library" diff --exit-code HEAD -- OneWire.cpp OneWire.h util
 
-sed 's/candidate_core core/reactive_candidate core/' \
-    shared/tt_um_js_protocol_emulator.v > "$output/top.v"
 verilate() {
-    evaluation/hdl verilator --cc --top-module tt_um_js_protocol_emulator --Mdir "$output/obj" \
-        "$output/top.v" reactive/rtl/*.v experiments/shifter/rtl/candidate_core.v "$@"
+    evaluation/hdl verilator --cc --top-module tt_um_js_protocol_emulator --Mdir "$output/obj" "$@"
 }
-case "$store" in
-    portable) verilate ;;
-    sram)
-        models=${REACTIVE_SRAM_MODELS:-build/physical-pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog}
-        verilate -DREACTIVE_IHP_SRAM -DFUNCTIONAL -DSYNTHESIS -Wno-TIMESCALEMOD \
-            "$models/RM_IHPSG13_1P_256x16_c2_bm_bist.v" "$models/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
-        ;;
-    *) echo "Unknown program store: $store" >&2; exit 2 ;;
-esac
+if [ -n "${DEMO_RTL_FILELIST:-}" ]; then
+    verilate -f "$DEMO_RTL_FILELIST"
+else
+    sed 's/candidate_core core/reactive_candidate core/' \
+        shared/tt_um_js_protocol_emulator.v > "$output/top.v"
+    case "$store" in
+        portable)
+            verilate "$output/top.v" reactive/rtl/*.v experiments/shifter/rtl/candidate_core.v
+            ;;
+        sram)
+            models=${REACTIVE_SRAM_MODELS:-build/physical-pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog}
+            verilate -DREACTIVE_IHP_SRAM -DFUNCTIONAL -DSYNTHESIS -Wno-TIMESCALEMOD \
+                "$output/top.v" reactive/rtl/*.v experiments/shifter/rtl/candidate_core.v \
+                "$models/RM_IHPSG13_1P_256x16_c2_bm_bist.v" "$models/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+            ;;
+        *) echo "Unknown program store: $store" >&2; exit 2 ;;
+    esac
+fi
 
 evaluation/hdl c++ -std=c++17 -O1 -DARDUINO=100 \
     -Ireactive/tests/arduino -I"$library" -I"$output/obj" \

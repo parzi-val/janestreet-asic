@@ -48,3 +48,7 @@ REACTIVE_SRAM_MODELS=build/sram-models sh experiments/third-read-fault/run.sh --
 ```
 
 Both suites use 30 MHz and 60 MHz core clocks. The 161-word program supports standard-speed reset, presence, Skip ROM, Match ROM for one fixed address, and Read Scratchpad. Temperature conversion and ROM address discovery are outside the experiment. The simulations exercise the existing RTL through the chip's GPIO and host pins. [DS18B20 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf#page=15)
+
+## Shared coverage results
+
+The shared evaluation passed all ten driver profiles at each of 30 and 60 MHz with both program stores. It included corrupt CRC, silent read, consecutive faults, retry exhaustion, and successful recovery. The other evaluated architectures have no port of these DallasTemperature fixtures. [Coverage matrix](../../evaluation/README.md#recorded-results)

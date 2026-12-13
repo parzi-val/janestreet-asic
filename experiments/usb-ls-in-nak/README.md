@@ -23,3 +23,7 @@ bash experiments/usb-ls-in-nak/run.sh
 python3 evaluation/fetch_sram_models.py
 bash experiments/usb-ls-in-nak/run.sh --sram
 ```
+
+## Shared coverage results
+
+The shared evaluation passed with both program stores at −500, 0 and +500 ppm. It observed 16 NAKs and rejected 48 malformed packets out of 96 tokens per offset. The other evaluated architectures have no port of this reply fixture. [Coverage matrix](../../evaluation/README.md#recorded-results)

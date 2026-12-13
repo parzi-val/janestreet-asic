@@ -20,3 +20,7 @@ python3 experiments/i2c-sensor-target/run.py --sram
 ```
 
 The runner fetches the pinned Python sources and, for the SRAM configuration, the same functional models used by protocol CI. Results appear on stdout and temporary files go under `build/i2c-sensor-target/`.
+
+## Shared coverage results
+
+The shared evaluation passed the nominal read and third-read NACK scenarios at both core clock settings with portable and IHP SRAM-backed program stores. Both also verified overlap with a full-duplex SPI burst. The other evaluated architectures have no port of this MCP9808 target and concurrent SPI fixture. [Coverage matrix](../../evaluation/README.md#recorded-results)

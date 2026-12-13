@@ -76,3 +76,9 @@ python3 evaluation/run.py pio
 The first command runs the independent lane test. It loads [the response program](tests/programs/respond.asm) into lane 0 and [the blocking program](tests/programs/block.asm) into lane 1, assigns pins 4 and 5 with `0x20 = 0x3020`, starts both lanes, and toggles pin 6 at different phases while lane 1 is blocked in PULL. It checks the exact response cycle, both edge timestamps, contention prevention, rejected ownership updates while running, FIFO resume, and timeout isolation. The second command runs shared pin-level protocol trials through the host bridge at 60 MHz and 30 MHz and runs generic synthesis. Set `HDL_RUNNER=` for locally installed HDL tools.
 
 The shared RTL bench measures six SCK cycles per half-bit and 11 cycles at the byte boundaries. For stretched I²C at 60 MHz it measures minimum SCL low/high periods of 92/63 cycles and a minimum complete clock period of 156 cycles. At 30 MHz the minima are 47/33/81. Those are RTL cycle measurements. The 8×4 IHP target and 60 MHz operating point require PDK-mapped placement, routing, and timing checks.
+
+## Shared coverage results
+
+UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the programmed pulse test with the second lane waiting on its FIFO.
+
+Unported fixtures include SPI target streaming, adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
