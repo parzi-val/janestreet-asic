@@ -69,13 +69,18 @@ def sram_settings(candidate):
     return settings
 
 
-def export(candidate, destination, clock_hz, author, sram=False, byte_frames=False):
+def export(candidate, destination, clock_hz, author, sram=False, byte_frames=False, edge_rx=False):
     experiments = ROOT / "experiments"
+    edge_experiment = experiments / "edge-recovery-usb"
+    if edge_rx and candidate != "reactive":
+        raise ValueError("Edge-aligned receive requires the reactive candidate")
     candidate_dir = ROOT / candidate if candidate == "reactive" else experiments / candidate
     shifter_dir = experiments / "shifter"
     sources = sorted((candidate_dir / "rtl").glob("*.v"))
     if candidate == "reactive":
         sources.extend(sorted((shifter_dir / "rtl").glob("*.v")))
+    if edge_rx:
+        sources.extend([experiments / "edge-recovery/edge_sampler.v", edge_experiment / "edge_rx_port.v"])
     if not sources:
         raise ValueError(f"No RTL for {candidate}")
     config = json.loads(read_template(TEMPLATE, "src/config.json"))
@@ -88,6 +93,8 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
             sram_files[file] = read_template(SRAM_TEMPLATE, file)
     if byte_frames:
         config.setdefault("VERILOG_DEFINES", []).append("TT_HOST_BYTE_FRAMES")
+    if edge_rx:
+        config.setdefault("VERILOG_DEFINES", []).append("REACTIVE_EDGE_RX")
     top = f"{WRAPPER.stem}_{candidate.replace('-', '_')}"
     destination.mkdir(parents=True, exist_ok=False)
     src = destination / "src"
@@ -124,6 +131,9 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
         shutil.copy2(holdout / "rc5_rx.asm", destination / "examples/rc5_rx.asm")
         (docs / "holdout").mkdir()
         shutil.copy2(holdout / "README.md", docs / "holdout/README.md")
+    if edge_rx:
+        shutil.copy2(edge_experiment / "receive.asm", destination / "examples/usb_edge_receive.asm")
+        shutil.copy2(experiments / "usb-ls-in-nak/nak.asm", destination / "shifter/examples/usb_nak.asm")
 
 
 def main():
@@ -133,6 +143,7 @@ def main():
     parser.add_argument("--clock-hz", type=int)
     parser.add_argument("--sram", action="store_true", help="use the IHP SRAM macro for the program store")
     parser.add_argument("--byte-frames", action="store_true", help="enable optional 8-bit host frames")
+    parser.add_argument("--edge-rx", action="store_true", help="enable the reactive candidate's edge-aligned receive port")
     parser.add_argument("--author", default="Local evaluation prototype")
     args = parser.parse_args()
     default_clock = 30_000_000 if args.candidate == "pio" else 60_000_000
@@ -141,9 +152,11 @@ def main():
         parser.error("clock frequency must be positive")
     if args.sram and args.candidate not in SRAM_CONFIG:
         parser.error("--sram requires the reactive or resident-pin-rules candidate")
-    suffix = "-sram" if args.sram else ""
+    if args.edge_rx and args.candidate != "reactive":
+        parser.error("--edge-rx requires the reactive candidate")
+    suffix = ("-sram" if args.sram else "") + ("-edge-rx" if args.edge_rx else "")
     destination = args.output or ROOT / "build" / f"tt-{args.candidate}{suffix}"
-    export(args.candidate, destination, clock_hz, args.author, args.sram, args.byte_frames)
+    export(args.candidate, destination, clock_hz, args.author, args.sram, args.byte_frames, args.edge_rx)
     print(destination)
 
 
