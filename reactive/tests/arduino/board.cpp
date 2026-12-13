@@ -55,7 +55,7 @@ void Board::write_register(uint8_t address, uint32_t data) {
     for (unsigned shift = 0; shift < 32; shift += 4) beat(false, data >> shift);
 }
 
-uint32_t Board::read_register(uint8_t address) {
+uint32_t Board::read_raw_register(uint8_t address) {
     beat(true, 0);
     beat(false, address);
     beat(false, address >> 4);
@@ -78,6 +78,18 @@ void Board::upload(const char* image_path) {
     tick(6);
     rtl.rst_n = 1;
     tick(6);
+    program(image_path);
+    tick(30);
+}
+
+#ifdef DEMO_BOARD_ADAPTER
+#include DEMO_BOARD_ADAPTER
+#else
+uint32_t Board::read_register(uint8_t address) {
+    return read_raw_register(address);
+}
+
+void Board::program(const char* image_path) {
     write_register(0x20, bus_mask);
     write_register(0x42, 0);
     unsigned words = 0;
@@ -89,8 +101,8 @@ void Board::upload(const char* image_path) {
     }
     if (!words || !image.eof()) throw std::runtime_error("Invalid firmware image");
     write_register(0x40, 1);
-    tick(30);
 }
+#endif
 }
 
 using sensor_sim::board;

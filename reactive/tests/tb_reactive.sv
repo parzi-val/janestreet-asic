@@ -48,7 +48,7 @@ module tb_reactive;
         response = uo[3:0];
     endtask
 
-    task automatic write_reg(input [7:0] address, input [31:0] data);
+    task automatic raw_write_reg(input [7:0] address, input [31:0] data);
         reg [3:0] unused;
         beat(1, 1, unused);
         beat(0, address[3:0], unused);
@@ -57,7 +57,7 @@ module tb_reactive;
     endtask
 
     integer first_read_cycle;
-    task automatic read_reg(input [7:0] address, output [31:0] data);
+    task automatic raw_read_reg(input [7:0] address, output [31:0] data);
         reg [3:0] unused, nibble;
         beat(1, 0, unused);
         beat(0, address[3:0], unused);
@@ -68,6 +68,8 @@ module tb_reactive;
             data[4*j+:4] = nibble;
         end
     endtask
+
+    `include "evaluation/demo_host.svh"
 
     task automatic load_program(input string path, input [7:0] base);
         integer handle, got, words;
