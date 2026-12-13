@@ -67,3 +67,9 @@ For the example I²C read, queue `0x50` then `0x04`. Use external pull-ups. The 
 The pin-level suite passed at both clock settings. It covers UART start rejection and framing failure, all four SPI modes at continuous clock through four queued bytes, and I²C repeated START, both directions of NACK, and clock-stretch resume and timeout. In the shared wrapper benchmark, the shortest observed I²C period was 153 clocks at 60 MHz and 78 clocks at 30 MHz, corresponding to peak rates of about 392 kHz and 385 kHz.
 
 Generic Yosys synthesis of the core reported 5,459 cells and 1,735 flip-flops. The frequency figures describe cycle-level simulation. IHP placement, routing, pad electrical behavior and physical timing closure require separate verification.
+
+## Shared coverage results
+
+UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the programmed edge-triggered pulse test.
+
+Unported fixtures include SPI target streaming, adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
