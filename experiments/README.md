@@ -1,6 +1,6 @@
 # Experiments
 
-The original prototypes are the [dual PIO engines](pio/README.md), the [PRU-style core](pru/README.md), and the [timer and shifter](shifter/README.md). The reactive design incorporates the shifter.
+The original prototypes are the [dual PIO engines](pio/README.md), the [PRU-style core](pru/README.md), and the [timer and shifter](shifter/README.md). The reactive design incorporates the shifter. [Resident pin rules](resident-pin-rules/README.md) explore fast edge handling and SPI target streaming.
 
 The reactive demos include [repeatable 1-Wire faults and retries](third-read-fault/README.md), a [concurrent I²C target and SPI workload](i2c-sensor-target/README.md), and a [low-speed USB IN-to-NAK reply](usb-ls-in-nak/README.md).
 

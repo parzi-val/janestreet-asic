@@ -1,0 +1,48 @@
+{
+  "name": "resident-spi-target",
+  "suites": [
+    {
+      "name": "spi-target",
+      "command": [
+        "python3",
+        "experiments/resident-pin-rules/run.py"
+      ],
+      "passes": {
+        "spi-target": [
+          [
+            "^portable SPI STREAM PASS mode=0 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ],
+          [
+            "^portable SPI STREAM PASS mode=1 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ],
+          [
+            "^portable SPI STREAM PASS mode=2 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ],
+          [
+            "^portable SPI STREAM PASS mode=3 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ],
+          [
+            "^sram SPI STREAM PASS mode=0 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ],
+          [
+            "^sram SPI STREAM PASS mode=1 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ],
+          [
+            "^sram SPI STREAM PASS mode=2 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ],
+          [
+            "^sram SPI STREAM PASS mode=3 half_ps=116662 pad_ps=5000 bytes=32 host_service_ps=\\d+ short=0$",
+            1
+          ]
+        ]
+      }
+    }
+  ]
+}
