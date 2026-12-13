@@ -33,13 +33,15 @@ module candidate_core (
     assign gpio_oe = oe_0 | oe_1;
 
     rule_lane #(.LANE(1'b0)) lane_0 (
-        .clk(clk), .rst_n(rst_n), .host_wr(host_wr && select_0), .host_addr(host_addr[3:0]),
+        .clk(clk), .rst_n(rst_n), .host_wr(host_wr && select_0), .host_rd(host_rd && select_0),
+        .host_addr(host_addr[3:0]),
         .host_wdata(host_wdata), .host_rdata(read_0), .gpio_in(gpio_in),
         .gpio_out(out_0), .gpio_oe(oe_0), .running(running_0), .cold_pending(pending_0),
         .cold_key(key_0), .cold_done(inflight && !recipient), .cold_action(action)
     );
     rule_lane #(.LANE(1'b1)) lane_1 (
-        .clk(clk), .rst_n(rst_n), .host_wr(host_wr && select_1), .host_addr(host_addr[3:0]),
+        .clk(clk), .rst_n(rst_n), .host_wr(host_wr && select_1), .host_rd(host_rd && select_1),
+        .host_addr(host_addr[3:0]),
         .host_wdata(host_wdata), .host_rdata(read_1), .gpio_in(gpio_in),
         .gpio_out(out_1), .gpio_oe(oe_1), .running(running_1), .cold_pending(pending_1),
         .cold_key(key_1), .cold_done(inflight && recipient), .cold_action(action)

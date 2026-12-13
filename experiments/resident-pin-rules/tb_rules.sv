@@ -6,11 +6,15 @@ module tb_rules;
     reg clk = 0, rst_n = 0, measure = 0;
     always #(TICK/2) clk = !clk;
     reg [7:0] ui = 0, gpio = 0;
-    wire [7:0] uo, out, oe;
+    integer pad_ps = 0;
+    wire [7:0] uo, out, oe, input_pads, output_pads, enable_pads;
+    assign #(pad_ps) input_pads = gpio;
+    assign #(pad_ps) output_pads = out;
+    assign #(pad_ps) enable_pads = oe;
 
     tt_um_js_protocol_emulator dut (
         .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
-        .uio_in(gpio), .uio_out(out), .uio_oe(oe)
+        .uio_in(input_pads), .uio_out(out), .uio_oe(oe)
     );
 
     task automatic beat(input bit first, input [3:0] data, output [3:0] reply);
@@ -203,9 +207,130 @@ module tb_rules;
                  half, good_bits, BITS, output_count, output_count ? output_time[0] - first_input : 0);
     endtask
 
-    integer half;
+    localparam [31:0] SPI_MOSI = 32'h962bc569, SPI_MISO = 32'h64d10be2;
+    time last_miso_change, min_setup = 64'hffffffffffffffff;
+    always @(output_pads[1] or enable_pads[1])
+        last_miso_change = $time;
+
+    task automatic sample_miso(
+        input integer index, input integer mode, input integer phase, input bit empty_tx
+    );
+        bit expected;
+        expected = empty_tx || SPI_MISO[index];
+        if (enable_pads[1] !== 1 || output_pads[1] !== expected)
+            $fatal(1, "SPI mode %0d phase %0d bit %0d MISO=%b, expected %b",
+                   mode, phase, index, output_pads[1], expected);
+        if ($time - last_miso_change < min_setup)
+            min_setup = $time - last_miso_change;
+    endtask
+
+    task automatic spi_frame(
+        input integer mode, input integer phase, input integer half_ps, input integer bits,
+        input bit other_lane, empty_tx
+    );
+        @(posedge clk);
+        #(phase);
+        gpio[2] = SPI_MOSI[31];
+        gpio[3] = 0;
+        #(6*TICK);
+        for (integer index = 31; index >= 32-bits; index--) begin
+            if (!(mode & 1))
+                sample_miso(index, mode, phase, empty_tx);
+            if (other_lane && index == 31)
+                gpio[4] = 1; // Overlaps the first clock edge and goes to SRAM.
+            if (mode & 1)
+                gpio[2] = SPI_MOSI[index];
+            gpio[0] = !mode[1];
+            #(half_ps);
+            if (mode & 1)
+                sample_miso(index, mode, phase, empty_tx);
+            gpio[0] = mode[1];
+            if (!(mode & 1) && index > 0)
+                gpio[2] = SPI_MOSI[index-1];
+            #(half_ps);
+        end
+        gpio[3] = 1;
+        #(5*TICK);
+        if (enable_pads[1] !== 0)
+            $fatal(1, "Target held MISO after deselection");
+    endtask
+
+    task automatic load_spi_rules;
+        string program_path;
+        integer file_id, scanned;
+        reg [7:0] address;
+        reg [31:0] value;
+        if (!$value$plusargs("spi_program=%s", program_path))
+            $fatal(1, "Set +spi_program for an SPI test");
+        file_id = $fopen(program_path, "r");
+        if (!file_id) $fatal(1, "Cannot open %s", program_path);
+        scanned = $fscanf(file_id, "%h %h", address, value);
+        while (scanned == 2) begin
+            write_reg(address, value);
+            scanned = $fscanf(file_id, "%h %h", address, value);
+        end
+        if (!$feof(file_id)) $fatal(1, "Invalid program %s", program_path);
+        $fclose(file_id);
+    endtask
+
+    task automatic push_spi_bytes;
+        for (integer byte_index = 3; byte_index >= 0; byte_index--)
+            write_reg(8'h06, {24'b0, SPI_MISO[byte_index*8+:8]});
+    endtask
+
+    task automatic check_spi_bytes;
+        for (integer byte_index = 3; byte_index >= 0; byte_index--)
+            expect_reg(8'h07, {24'b0, SPI_MOSI[byte_index*8+:8]});
+    endtask
+
+    task automatic spi_target(input integer mode, input integer half_ps);
+        if (mode < 0 || mode > 3 || half_ps <= 0)
+            $fatal(1, "Invalid SPI test configuration");
+        gpio[0] = mode[1];
+        gpio[3] = 1;
+        load_spi_rules();
+        write_reg(8'h12, 32'h0c); // GPIO 4 to GPIO 5 on lane 1.
+        write_reg(8'h20, 32'ha0);
+        write_reg(8'h21, 32'h43); // A cold action on lane 1's rising edge.
+        for (integer phase = 0; phase < 16; phase++) begin
+            push_spi_bytes();
+            expect_reg(8'h06, 4);
+            write_reg(8'h10, 1);
+            write_reg(8'h00, 1);
+            spi_frame(mode, 50 + TICK*phase/16, half_ps, 3, 0, 0);
+            expect_reg(8'h06, 4); // A partial byte consumes no TX or RX slot.
+            spi_frame(mode, 50 + TICK*phase/16, half_ps, 32, 1, 0);
+            expect_reg(8'h06, 32);
+            check_spi_bytes();
+            expect_reg(8'h06, 0);
+            expect_reg(8'h04, 70);
+            expect_reg(8'h14, 1);
+            if (enable_pads[5] !== 1 || output_pads[5] !== 0)
+                $fatal(1, "Concurrent cold action was lost");
+            write_reg(8'h10, 2);
+            write_reg(8'h00, 2);
+            gpio[4] = 0;
+        end
+        push_spi_bytes();
+        write_reg(8'h06, 8'h1a); // An extra TX write must preserve the four queued bytes.
+        expect_reg(8'h06, 32'h44);
+        write_reg(8'h00, 1);
+        spi_frame(mode, TICK/2, half_ps, 32, 0, 0);
+        spi_frame(mode, TICK/2, half_ps, 8, 0, 1);
+        expect_reg(8'h06, 32'h1e0); // TX underrun and both overflow flags.
+        check_spi_bytes();
+        expect_reg(8'h07, 0);
+        write_reg(8'h00, 2);
+        expect_reg(8'h06, 0);
+        $display("SPI PASS mode=%0d half_ps=%0d pad_ps=%0d phases=16 min_setup_ps=%0d",
+                 mode, half_ps, pad_ps, min_setup);
+    endtask
+
+    integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
+        if ($value$plusargs("pad_ps=%d", pad_ps) && pad_ps < 0)
+            $fatal(1, "Pin delay must be nonnegative");
         if ($value$plusargs("vcd=%s", vcd_path)) begin
             $dumpfile(vcd_path);
             $dumpvars(1, measure);
@@ -214,7 +339,11 @@ module tb_rules;
         repeat (6) @(negedge clk);
         rst_n = 1;
         repeat (6) @(negedge clk);
-        if ($value$plusargs("half=%d", half)) begin
+        if ($value$plusargs("spi_mode=%d", spi_mode)) begin
+            if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
+                $fatal(1, "Set +spi_half_ps for an SPI test");
+            spi_target(spi_mode, spi_half_ps);
+        end else if ($value$plusargs("half=%d", half)) begin
             if (half < 1) $fatal(1, "A half interval must be at least one clock");
             stream(half, $test$plusargs("incumbent"));
         end else begin

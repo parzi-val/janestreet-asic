@@ -15,6 +15,7 @@ BUILD = Path("build/resident-pin-rules")
 sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
 from run import TOP, WRAPPER, functional_cell_models, run
+from spi_program import host_writes
 
 
 HDL = ["evaluation/hdl"]
@@ -60,6 +61,20 @@ def stream_sweep(sim, label, incumbent=False, vcd=None):
             raise RuntimeError(f"{label} lost or distorted bits at the required rate")
     print(f"{label} fastest verified pulse stream in sweep: {highest / 1_000_000:.3f} Mb/s",
           flush=True)
+
+
+def spi_sweep(sim, label):
+    for mode in range(4):
+        program = BUILD / f"spi-mode-{mode}.txt"
+        (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                           for addr, data in host_writes(mode)))
+        for half_ps, pad_ps in ((49_998, 0), (66_664, 5_000)):
+            name = f"{label}-spi-{mode}-{half_ps}-{pad_ps}"
+            output = simulate(sim, name, f"+spi_mode={mode}", f"+spi_program={program}",
+                              f"+spi_half_ps={half_ps}", f"+pad_ps={pad_ps}")
+            if "SPI PASS" not in output:
+                raise RuntimeError(f"Missing SPI pass for {name}")
+            print(label, output.splitlines()[0], flush=True)
 
 
 def prepare_libraries(pdk):
@@ -199,6 +214,7 @@ def main():
             raise RuntimeError(f"Missing collision pass for {label}")
         print(label, output.splitlines()[0], flush=True)
         stream_sweep(sim, label)
+        spi_sweep(sim, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 
@@ -213,6 +229,7 @@ def main():
                 if "PASS 16 phases" not in output:
                     raise RuntimeError("Missing mapped collision pass")
                 print(label, output.splitlines()[0], flush=True)
+                spi_sweep(sim, label)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)
