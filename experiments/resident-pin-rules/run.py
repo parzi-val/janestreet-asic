@@ -18,6 +18,7 @@ from run import TOP, WRAPPER, functional_cell_models, run
 from spi_program import host_writes
 from uart_program import host_writes as uart_writes
 from onewire_program import host_writes as onewire_writes
+from i2c_program import host_writes as i2c_writes
 
 
 HDL = ["evaluation/hdl"]
@@ -76,6 +77,19 @@ def uart_sweep(sim, label):
         if "UART PASS" not in output:
             raise RuntimeError(f"Missing UART pass for {name}")
         print(label, output.splitlines()[-2], flush=True)
+
+
+def i2c_sweep(sim, label):
+    data_byte = 0x28
+    program = BUILD / "i2c.txt"
+    (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                        for addr, data in i2c_writes(data_byte)))
+    name = f"{label}-i2c"
+    output = simulate(sim, name, f"+i2c_program={program}",
+                      f"+i2c_byte={data_byte:02x}", "+i2c_test")
+    if "I2C PASS" not in output:
+        raise RuntimeError(f"Missing I2C pass for {name}")
+    print(label, output.splitlines()[-2], flush=True)
 
 
 def onewire_sweep(sim, label):
@@ -249,6 +263,7 @@ def main():
         spi_sweep(sim, label)
         uart_sweep(sim, label)
         onewire_sweep(sim, label)
+        i2c_sweep(sim, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 
@@ -264,6 +279,7 @@ def main():
                     raise RuntimeError("Missing mapped collision pass")
                 print(label, output.splitlines()[0], flush=True)
                 spi_sweep(sim, label)
+                i2c_sweep(sim, label)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)

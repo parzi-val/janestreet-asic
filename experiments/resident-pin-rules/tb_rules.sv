@@ -502,6 +502,103 @@ module tb_rules;
         $display("ONEWIRE PASS delay=%0d_ns pulse=%0d_ns", delay_ns, pulse_ns);
     endtask
 
+    // -------------------------------------------------------------------------
+    // I²C target: always-ACK, single data byte, edge-driven (no timer)
+    // Lane 0: input=SCL (GPIO0), output=SDA (GPIO1)
+    // -------------------------------------------------------------------------
+    localparam integer I2C_HALF = 300;   // 300 clocks ≈ 5 µs half-period (100 kHz)
+
+    task automatic load_i2c_rules;
+        string program_path;
+        integer file_id, scanned;
+        reg [7:0] address;
+        reg [31:0] value;
+        if (!$value$plusargs("i2c_program=%s", program_path))
+            $fatal(1, "Set +i2c_program for I2C test");
+        file_id = $fopen(program_path, "r");
+        if (!file_id) $fatal(1, "Cannot open %s", program_path);
+        scanned = $fscanf(file_id, "%h %h", address, value);
+        while (scanned == 2) begin
+            write_reg(address, value);
+            scanned = $fscanf(file_id, "%h %h", address, value);
+        end
+        if (!$feof(file_id)) $fatal(1, "Invalid program file %s", program_path);
+        $fclose(file_id);
+    endtask
+
+    task automatic i2c_read;
+        reg [7:0] rcv_byte;
+        reg sda_bit;
+        // Idle: SCL=1, SDA=1
+        gpio[0] = 1; gpio[1] = 1;
+        load_i2c_rules();
+        write_reg(8'h00, 1);
+        repeat (4) @(negedge clk);
+
+        // START: SDA falls while SCL high
+        gpio[1] = 0;
+        #(I2C_HALF * TICK);
+        gpio[0] = 0;
+        #(I2C_HALF * TICK);
+
+        // Send 8 address byte clocks (content irrelevant — target always ACKs)
+        for (integer i = 0; i < 8; i++) begin
+            gpio[1] = 1;
+            gpio[0] = 1;
+            #(I2C_HALF * TICK);
+            gpio[0] = 0;
+            #(I2C_HALF * TICK);
+        end
+
+        // ACK slot: master releases SDA, target must drive it LOW
+        gpio[1] = 1;
+        gpio[0] = 1;
+        #1;   // let DUT combinational outputs settle
+        if (oe[1] !== 1 || out[1] !== 0)
+            $fatal(1, "I2C: target did not ACK (oe=%b out=%b)", oe[1], out[1]);
+        #(I2C_HALF * TICK - 1);
+        gpio[0] = 0;
+        #(I2C_HALF * TICK);
+
+        // Data byte: 8 SCL clocks, sample SDA on each SCL rise
+        rcv_byte = 0;
+        for (integer b = 7; b >= 0; b--) begin
+            gpio[1] = 1;   // master releases SDA for reading
+            gpio[0] = 1;
+            #1;
+            // oe=1,out=0 → driving LOW (bit=0); oe=0 → released (bit=1)
+            sda_bit = (oe[1] === 1 && out[1] === 0) ? 1'b0 : 1'b1;
+            rcv_byte[b] = sda_bit;
+            #(I2C_HALF * TICK - 1);
+            gpio[0] = 0;
+            #(I2C_HALF * TICK);
+        end
+
+        // NAK: master holds SDA high for 1 clock, then STOP
+        gpio[1] = 1;
+        gpio[0] = 1;
+        #(I2C_HALF * TICK);
+        // STOP: SDA rises while SCL high (already SCL=1)
+        gpio[0] = 0;
+        #(I2C_HALF * TICK);
+        gpio[0] = 1;
+        #(I2C_HALF * TICK);
+        gpio[1] = 1;
+
+        repeat (4) @(negedge clk);
+        write_reg(8'h00, 2);
+
+        begin
+            integer expected_byte;
+            if (!$value$plusargs("i2c_byte=%h", expected_byte))
+                expected_byte = 8'h28;
+            if (rcv_byte !== expected_byte[7:0])
+                $fatal(1, "I2C data mismatch: got 0x%02h expected 0x%02h",
+                       rcv_byte, expected_byte[7:0]);
+            $display("I2C PASS data=0x%02h", rcv_byte);
+        end
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -526,6 +623,8 @@ module tb_rules;
             uart_receive();
         end else if ($test$plusargs("onewire_test")) begin
             onewire_presence();
+        end else if ($test$plusargs("i2c_test")) begin
+            i2c_read();
         end else if ($value$plusargs("half=%d", half)) begin
             if (half < 1) $fatal(1, "A half interval must be at least one clock");
             stream(half, $test$plusargs("incumbent"));
