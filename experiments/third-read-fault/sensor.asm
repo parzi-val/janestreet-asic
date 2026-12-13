@@ -1,6 +1,7 @@
 # Fixed-temperature DS18B20 test target derived from reactive/examples/onewire_sensor.asm.
 # FAIL_ON_READ selects a one-shot scratchpad read. Zero disables the fault.
-# FAULT_KIND selects a bad CRC (0) or a silent scratchpad (1).
+# FAULT_KIND selects a bad CRC (0), a silent scratchpad (1), or a
+# fixed bad-CRC-then-silent script on reads 3 and 4 (2).
 .equ BUS_PIN 6
 .equ RESET_MIN 480us
 .equ PRESENCE_OFFSET 30us
@@ -12,6 +13,8 @@
 .equ FAIL_ON_READ 3
 .equ FAULT_KIND 0
 .equ SILENT_FAULT 1
+.equ CRC_THEN_SILENT 2
+.equ SCRIPT_LAST_READ 4
 .equ GOOD_CRC 0x33
 .equ BAD_CRC 0x32
 .equ SILENT_REPORT 0x100
@@ -21,6 +24,11 @@
     output BUS_PIN
     drive release
     li r0 FAIL_ON_READ
+    ldi r5 FAULT_KIND
+    cmpi r5 CRC_THEN_SILENT
+    bnz init_countdown
+    ldi r0 SCRIPT_LAST_READ
+init_countdown:
     store r0 0
     li r3 EDGE_TIMEOUT
     timeout r3
@@ -83,11 +91,22 @@ function_command:
 
     ldi r6 GOOD_CRC
     load r5 0
+    ldi r0 FAULT_KIND
+    cmpi r0 CRC_THEN_SILENT
+    bz scripted_fault
     cmpi r5 1
     bnz payload
-    ldi r0 FAULT_KIND
     cmpi r0 SILENT_FAULT
     bz silent_reply
+    jmp bad_crc_reply
+
+scripted_fault:
+    # The countdown reaches 2 on the third read, then 1 on the fourth.
+    cmpi r5 1
+    bz silent_reply
+    cmpi r5 2
+    bnz payload
+bad_crc_reply:
     ldi r6 BAD_CRC
 
 payload:
