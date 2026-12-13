@@ -42,6 +42,9 @@ jobs:
         uses: TinyTapeout/tt-gds-action@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
         with:
           pdk: ihp-sg13cmos5l
+          # Tiny Tapeout's SRAM example used this release for its passing power-grid run.
+          # The newer checker reports SRAM Metal4 obstructions as shorts.
+          librelane-version: 3.1.0.dev4
           tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
       - name: Check local layout inputs
         if: ${{ inputs.local_layout }}
