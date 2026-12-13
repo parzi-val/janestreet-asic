@@ -83,4 +83,6 @@ UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NA
 
 The [SPI target fixture](../../evaluation/spi_target.py) passed 32 full-duplex bytes in all four modes at 2 MHz SCK, with 16 arrival phases, a modeled 10 ns pad round trip and 6 core clocks of CS setup. The mode-specific program waits on the peer’s SCK levels and uses the lane’s shift registers and FIFOs. The tested programs use a configured frame length.
 
-Unported fixtures include adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
+The [concurrent 1-Wire fixture](tests/onewire/run.py) passed at 30 and 60 MHz with separate firmware on each lane. The peer observed all 32 SPI clocks during the 120 µs presence pulse.
+
+Unported fixtures include adaptive serial, full 1-Wire sensor replies and the driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)

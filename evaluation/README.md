@@ -12,20 +12,20 @@ The report goes to `build/protocol-coverage/results.md` and `results.json`, with
 
 ## Recorded results
 
-| Scenario | PIO and timer/shifter | PRU | Reactive portable and IHP SRAM | Resident rules, both host formats |
-|---|---|---|---|---|
-| UART TX/RX | Pass | Pass | Pass | Unported |
-| SPI controller modes 0–3 | Pass | Pass | Pass | Unported |
-| I²C controller read, stretch and NACK | Pass | Pass | Pass | Unported |
-| SPI target streaming | Pass | Pass | Pass | Pass |
-| Adaptive serial and packet-loss reports | Unported | Unported | Pass | Unported |
-| 1-Wire sensor and checksum cases | Unported | Unported | Pass | Unported |
-| 1-Wire presence during SPI | Unported | Unported | Pass | Unported |
-| Stock Arduino OneWire driver | Unported | Pass | Pass | Unported |
-| DallasTemperature CRC, silence and retries | Unported | Unported | Pass | Unported |
-| MCP9808 target, injected NACK and concurrent SPI | Unported | Unported | Pass | Unported |
-| RC-5 holdout | Unported | Unported | Pass | Unported |
-| Low-speed USB IN-to-NAK | Unported | Unported | Pass | Unported |
+| Scenario | PIO | Timer/shifter | PRU | Reactive portable and IHP SRAM | Resident rules, both host formats |
+| --- | --- | --- | --- | --- | --- |
+| UART TX/RX | Pass | Pass | Pass | Pass | Unported |
+| SPI controller modes 0–3 | Pass | Pass | Pass | Pass | Unported |
+| I²C controller read, stretch and NACK | Pass | Pass | Pass | Pass | Unported |
+| SPI target streaming | Pass | Pass | Pass | Pass | Pass |
+| Adaptive serial and packet-loss reports | Unported | Unported | Unported | Pass | Unported |
+| 1-Wire sensor and checksum cases | Unported | Unported | Unported | Pass | Unported |
+| 1-Wire presence during SPI | Pass | Unported | Unported | Pass | Unported |
+| Stock Arduino OneWire driver | Unported | Unported | Pass | Pass | Unported |
+| DallasTemperature CRC, silence and retries | Unported | Unported | Unported | Pass | Unported |
+| MCP9808 target, injected NACK and concurrent SPI | Unported | Unported | Unported | Pass | Unported |
+| RC-5 holdout | Unported | Unported | Unported | Pass | Unported |
+| Low-speed USB IN-to-NAK | Unported | Unported | Unported | Pass | Unported |
 
 The SPI target fixture uses the same 32-byte stream, FIFO servicing, and modeled 5 ns pad delay in each direction. All four modes passed the 16-phase sweep on PIO, PRU, standalone shifter, and both reactive program stores at about 2 MHz SCK. With a 60 MHz core clock, the fixture gives PIO six clocks from CS to the first SCK edge, PRU eight, and the shifter or reactive design 15. The resident layouts verified 4.29 MHz and 7.5 MHz respectively with six clocks of select setup on the same streaming peer. The shifter port is calibrated to the peer rate, and the new firmware fixtures use frames of a configured length.
 
@@ -33,7 +33,7 @@ The SPI target fixture uses the same 32-byte stream, FIFO servicing, and modeled
 
 - The resident-rule design assigns one driven pin per lane. The SPI controller fixture requires independent SCK, MOSI and CS outputs. Porting that controller requires additional output control in the resident RTL. [Resident pin rules](../experiments/resident-pin-rules/README.md)
 - The standalone shifter executes one timed transfer at a time. The concurrent SPI and sensor fixtures require an independent responder, which the reactive design provides. [Shifter instruction set](../experiments/shifter/README.md#instruction-encoding) · [Reactive design](../reactive/README.md)
-- The PRU port handles the stock OneWire wire transaction and both checksum cases. The DallasTemperature fixture separately checks per-read reports after the wire traffic, addressed sensor commands and selectable retry faults. That needs additional firmware, with a way to retain the reports through the PRU’s four-byte receive FIFO. PIO would likewise need its own sensor firmware and report handling. [DallasTemperature fixture](../experiments/third-read-fault/README.md)
+- The PRU port handles the stock OneWire wire transaction and both checksum cases. The DallasTemperature fixture separately checks per-read reports after the wire traffic, addressed sensor commands and selectable retry faults. That needs additional firmware, with a way to retain the reports through the PRU’s four-byte receive FIFO. The PIO presence-pulse fixture now passes during SPI. Full sensor replies and driver fault reports still need PIO firmware. [DallasTemperature fixture](../experiments/third-read-fault/README.md)
 
 ## Add an experiment
 
