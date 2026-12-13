@@ -1,6 +1,6 @@
 # Repeatable 1-Wire faults
 
-This firmware turns the reactive chip into a fixed-temperature DS18B20 test target on GPIO 6. It can corrupt a scratchpad checksum or leave the data line released for an entire read. Set `FAIL_ON_READ` to choose which read fails, or use zero for a fault-free control. Set `FAULT_KIND` to zero for a bad checksum or one for a silent read. Restarting the firmware resets the countdown.
+This firmware turns the reactive chip into a fixed-temperature DS18B20 test target on GPIO 6. It can corrupt a scratchpad checksum or leave the data line released for an entire read. Set `FAIL_ON_READ` to choose which read fails, or use zero for a fault-free control. Set `FAULT_KIND` to zero for a bad checksum or one for a silent read. Set it to two for a fixed script with a bad checksum on bus read three, silence on bus read four, and valid replies afterward. Restarting the firmware resets the countdown.
 
 ## Driver results
 
@@ -14,8 +14,13 @@ The test calls `getTempC` in unmodified DallasTemperature v4.0.5 through OneWire
 | Silent on read three, retries off | 25, 25, disconnected, 25, 25 | Five reads, with the target silent on the third |
 | Silent on read three, one retry | Five readings of 25 °C | Six reads, with the target silent on the third |
 | Either fault on read five, retries off | 25, 25, 25, 25, disconnected | Five reads, with the selected fault on the fifth |
+| Scripted faults, retries off | 25, 25, disconnected, disconnected, 25 | Five reads |
+| Scripted faults, one retry | 25, 25, disconnected, 25, 25 | Six reads |
+| Scripted faults, two retries | Five readings of 25 °C | Seven reads |
 
 Both replays of each profile produce the same result. The application's disconnected value is `-127`. The expected scratchpad CRC is `0x33`. The bad-checksum fault sends `0x32` with the original eight payload bytes. The silent fault keeps the line released for all 72 scratchpad read slots, following a normal presence pulse.
+
+The scripted runs use the same firmware image at each clock rate. With retries off, logical reads three and four each encounter one fault. With one retry, logical read three consumes both faults and exhausts its attempts. With two retries, its third attempt gets a valid response on bus read five. The raw pin check verifies seven replies in sequence, and the target's diagnostic records confirm the order and number of completed scratchpad attempts during each driver replay.
 
 ## Run
 
@@ -26,7 +31,15 @@ sh experiments/third-read-fault/run.sh --fault silent --read 3 --retries 0
 sh experiments/third-read-fault/run.sh --fault silent --read 3 --retries 1
 ```
 
-Each command runs five application reads. Choose `bad-crc` or `silent`, a read number from 1 to 5, and a retry count of 0 or 1. Read number zero disables the fault. Run the complete portable and SRAM suites with the following commands.
+Each command runs five application reads. For a single fault, choose `bad-crc` or `silent` and a read number from 1 to 5. Read number zero disables a single fault. Use `crc-then-silent` for the fixed script, with the default start at read three. Retry counts of 0, 1 and 2 are available for all profiles.
+
+```sh
+for retries in 0 1 2; do
+    sh experiments/third-read-fault/run.sh --fault crc-then-silent --retries "$retries"
+done
+```
+
+Run the complete portable and SRAM suites, including all three scripted budgets, with the following commands.
 
 ```sh
 sh experiments/third-read-fault/run.sh
@@ -34,4 +47,4 @@ python3 evaluation/fetch_sram_models.py
 REACTIVE_SRAM_MODELS=build/sram-models sh experiments/third-read-fault/run.sh --sram
 ```
 
-Both suites use 30 MHz and 60 MHz core clocks. The 150-word program supports standard-speed reset, presence, Skip ROM, Match ROM for one fixed address, and Read Scratchpad. Temperature conversion and ROM address discovery are outside the experiment. The simulations exercise the existing RTL through the chip's GPIO and host pins. [DS18B20 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf#page=15)
+Both suites use 30 MHz and 60 MHz core clocks. The 161-word program supports standard-speed reset, presence, Skip ROM, Match ROM for one fixed address, and Read Scratchpad. Temperature conversion and ROM address discovery are outside the experiment. The simulations exercise the existing RTL through the chip's GPIO and host pins. [DS18B20 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf#page=15)

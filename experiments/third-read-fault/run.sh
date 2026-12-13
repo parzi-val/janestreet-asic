@@ -4,7 +4,8 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd -P)
 cd "$root"
 
 usage() {
-    printf 'Usage: %s [--sram] [--fault bad-crc|silent] [--read 0..5] [--retries 0|1]\n' "$0"
+    printf 'Usage: %s [--sram] [--fault bad-crc|silent|crc-then-silent] [--read 0..5] [--retries 0|1|2]\n' "$0"
+    printf 'The crc-then-silent profile starts on read 3 and goes silent on read 4.\n'
 }
 
 store=portable
@@ -33,7 +34,7 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 case "$fault_kind:$fault_read:$retries" in
-    bad-crc:[0-5]:[01]|silent:[0-5]:[01]) ;;
+    bad-crc:[0-5]:[012]|silent:[0-5]:[012]|crc-then-silent:3:[012]) ;;
     *) usage >&2; exit 2 ;;
 esac
 
@@ -56,15 +57,18 @@ sh reactive/tests/arduino/build_peer.sh "$store" "$output" \
 run_profile() {
     profile_kind=$1
     profile_read=$2
-    profile_retries=$3
+    shift 2
     case "$profile_kind" in
         bad-crc) mode=0 ;;
         silent) mode=1 ;;
+        crc-then-silent) mode=2 ;;
     esac
     image="$output/$clock-$profile_kind-$profile_read.hex"
     python3 reactive/tools/assemble.py "$experiment/sensor.asm" --clock-hz "${clock}000000" \
         -D "FAIL_ON_READ=$profile_read" -D "FAULT_KIND=$mode" -o "$image"
-    evaluation/hdl "$output/arduino_peer" "$image" "$clock" "$profile_kind" "$profile_read" "$profile_retries"
+    for profile_retries do
+        evaluation/hdl "$output/arduino_peer" "$image" "$clock" "$profile_kind" "$profile_read" "$profile_retries"
+    done
 }
 
 for clock in 60 30; do
@@ -73,9 +77,9 @@ for clock in 60 30; do
     else
         run_profile bad-crc 0 0
         for kind in bad-crc silent; do
-            run_profile "$kind" 3 0
-            run_profile "$kind" 3 1
+            run_profile "$kind" 3 0 1
             run_profile "$kind" 5 0
         done
+        run_profile crc-then-silent 3 0 1 2
     fi
 done
