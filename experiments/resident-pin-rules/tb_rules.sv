@@ -180,11 +180,15 @@ module tb_rules;
     time output_time [0:2*BITS-1];
     reg output_level [0:2*BITS-1];
     integer output_count = 0;
-    always @(oe[1] or out[1]) begin
-        if (measure && oe[1]) begin
+    localparam time PULSE_MONITOR_DELAY = 1;
+    wire pulse_pin;
+    // Resolve data and output enable together before counting a physical pin transition.
+    assign #(PULSE_MONITOR_DELAY) pulse_pin = oe[1] ? out[1] : 1'bz;
+    always @(pulse_pin) begin
+        if (measure && pulse_pin !== 1'bz) begin
             if (output_count < 2*BITS) begin
-                output_time[output_count] = $time;
-                output_level[output_count] = out[1];
+                output_time[output_count] = $time - PULSE_MONITOR_DELAY;
+                output_level[output_count] = pulse_pin;
             end
             output_count++;
         end
