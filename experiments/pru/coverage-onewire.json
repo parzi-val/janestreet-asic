@@ -1,0 +1,17 @@
+{
+  "name": "pru",
+  "suites": [
+    {
+      "name": "onewire",
+      "command": ["python3", "experiments/pru/tests/onewire/run.py"],
+      "passes": {
+        "onewire-driver": [
+          ["^PASS Arduino OneWire driver @ 60 MHz, checksum validated$", 1],
+          ["^PASS Arduino OneWire driver @ 60 MHz, checksum rejected$", 1],
+          ["^PASS Arduino OneWire driver @ 30 MHz, checksum validated$", 1],
+          ["^PASS Arduino OneWire driver @ 30 MHz, checksum rejected$", 1]
+        ]
+      }
+    }
+  ]
+}

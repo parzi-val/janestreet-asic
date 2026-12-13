@@ -1,0 +1,80 @@
+; Standard-speed 1-Wire target, open drain on GPIO 6.
+; Qualify a reset with 225 two-microsecond low samples.
+reset:
+    getc 6
+    bc reset
+    ldi r3, 225
+reset_hold:
+    wait {reset_interval}
+    getc 6
+    bc reset
+    addi r3, -1
+    bnz reset_hold
+reset_release:
+    getc 6
+    bnc reset_release
+    wait {presence_offset}
+    oe_on 64
+    .repeat 2
+    wait {presence_half}
+    .endr
+    oe_off 64
+    call r7, receive_byte
+    xori r0, 0xcc
+    bnz reset
+    call r7, receive_byte
+    ; Convert T is immediately available. Unhandled commands leave the bus released.
+    xori r0, 0xbe
+    bnz reset
+    ldi r0, 0x50
+    call r7, send_byte
+    ldi r0, 0x05
+    call r7, send_byte
+    ldi r0, 0x4b
+    call r7, send_byte
+    ldi r0, 0x46
+    call r7, send_byte
+    ldi r0, 0x7f
+    call r7, send_byte
+    ldi r0, 0xff
+    call r7, send_byte
+    ldi r0, 0x0c
+    call r7, send_byte
+    ldi r0, 0x10
+    call r7, send_byte
+    ldi r0, {crc}
+    call r7, send_byte
+    jmp reset
+
+receive_byte:
+    ldi r1, 8
+read_slot:
+    getc 6
+    bc read_slot
+    wait {sample_data}
+    getc 6
+    ror r0
+read_slot_release:
+    getc 6
+    bnc read_slot_release
+    addi r1, -1
+    bnz read_slot
+    ret r7
+
+send_byte:
+    ldi r1, 8
+write_slot:
+    getc 6
+    bc write_slot
+    shr r0
+    bc release_slot
+    oe_on 64
+release_slot:
+    wait {slot_hold}
+    oe_off 64
+write_slot_release:
+    getc 6
+    bnc write_slot_release
+    addi r1, -1
+    bnz write_slot
+    ret r7
