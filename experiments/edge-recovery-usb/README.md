@@ -23,7 +23,13 @@ At USB address 0, reply turnaround was 3.383–3.400 µs measured from the end o
 
 Both ±1.5% sweeps with the 680 ns delimiter also passed on the mapped SRAM netlist in zero-delay simulation. The IHP pre-route comparison estimated 0.1801 mm² for the incumbent and 0.1889 mm² for this variant, both including one SRAM. Worst slow-corner slack at 60 MHz was −0.514 ns for the incumbent and −0.593 ns for the variant. Both limiting paths were on the asynchronous reset recovery network. These are ideal-clock estimates before placement and routing.
 
-The loop covers digital token reception through the NAK waveform. Enumeration, electrically realistic USB signaling, real-host interoperability, and physical sign-off of the variant remain open.
+## Routed build
+
+The official Tiny Tapeout flow hardened the 8×4 SRAM variant at 60 MHz and passed all ten prechecks. Extracted worst setup and hold slack were +2.258 ns and +0.107 ns. Standard cells and SRAM occupy 0.2565 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA still reports two maximum-slew, one maximum-capacitance, and 139 maximum-fanout violations. [Tiny Tapeout build at `ff81f28`](https://github.com/parzi-val/janestreet-asic/actions/runs/49164217796)
+
+Zero-delay simulation of the packaged netlist passed 256 packets across the −1.5% and +1.5% peer clock sweeps with a 680 ns delimiter. There were exactly 32 addressed NAK replies and 160 malformed packets were rejected. Reply turnaround was 3.384–3.400 µs. The Verilog artifact's SHA-256 is `e9b4bf2b9136cf0b728e127dc908ce4cd75cef510c0eaa0f28c93739ce9f0bb4`.
+
+The tests cover digital token reception through the NAK waveform. Enumeration, electrical validation, and real-host interoperability remain open.
 
 ## Run and stage
 
@@ -35,3 +41,12 @@ python3 evaluation/export_tt.py reactive --sram --edge-rx
 ```
 
 The exporter adds the receiver, the build define `REACTIVE_EDGE_RX`, and both firmware sources to the 8×4 project. Tiny Tapeout's support tool accepted the port and source list and generated `src/user_config.json` for the staged SRAM variant.
+
+To replay the routed build, extract the `tt_submission` artifact and pass its Verilog netlist and the PDK's `libs.ref` directory to the same runner.
+
+```sh
+python3 experiments/edge-recovery-usb/run.py \
+  --netlist tt_submission/tt_um_js_protocol_emulator_reactive.v \
+  --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref \
+  --ppm=-15000 --ppm=15000 --eop-ps 680000
+```
