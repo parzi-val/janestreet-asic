@@ -3,18 +3,14 @@
 
 prescaler=4 (×5 clocks/tick = 83.33 ns): bit period = 104 ticks, centering = 0.5× = 52 ticks.
 8 resident rules cover the data-bit timeout+capture for states 2–9.
-SRAM covers start-bit detection, centering, and stop-bit dismiss.
+SRAM handles the start edge and the timer transitions for centering and rearming.
+Framed receive samples the stop bit at the final timeout before queuing the byte.
 """
 
 import argparse
-import sys
 
 CLOCK_HZ = 60_000_000
-PRESCALER = 4           # ×5 clocks per tick
-TICK_NS = (PRESCALER + 1) * 1e9 / CLOCK_HZ  # 83.33 ns
 BAUD = 115_200
-BIT_TICKS = round(CLOCK_HZ / BAUD / (PRESCALER + 1))   # 104
-START_TICKS = round(BIT_TICKS * 0.5)                    # 52 — center in START, then 1× for bit0
 
 
 def rule_word(serial_flag, timer_continue, timer_reload, serial_op, next_state,
@@ -36,21 +32,28 @@ def sram_addr(lane, event_code, state):
 
 
 FALL, RISE, TIMEOUT = 2, 1, 3
-CAPTURE, EMIT = 1, 2
+CAPTURE = 1
+
+
+def timing(baud, clock_hz):
+    if baud <= 0 or clock_hz <= 0:
+        raise ValueError("baud and clock frequency must be positive")
+    max_bit_rate = baud * 255
+    divider = max(5, (clock_hz + max_bit_rate - 1) // max_bit_rate)
+    bit_ticks = round(clock_hz / baud / divider)
+    if divider > 65536 or bit_ticks < 4:
+        raise ValueError("baud is outside the range of the prescaler and timer")
+    return divider - 1, bit_ticks, round(bit_ticks * 0.5)
 
 
 def host_writes(baud=BAUD, clock_hz=CLOCK_HZ):
-    prescaler = 4
-    bit_ticks = round(clock_hz / baud / (prescaler + 1))
-    start_ticks = round(bit_ticks * 0.5)
+    prescaler, bit_ticks, start_ticks = timing(baud, clock_hz)
     writes = []
 
-    # Lane 0: input=GPIO0 (RX), output=GPIO0 (unused for pure receive)
-    writes.append((0x02, 0x00_00))                              # input_pin=0, output_pin=0
-    writes.append((0x03, (prescaler << 8) | 0))                # prescaler, initial_timer=0
-    # rule_serial: lsb_first=1, preload=0, qualify_high=1, qualify_pin=7, data_pin=0, enabled=1
-    # {lsb_first[9], preload[8], qualify_high[7], qualify_pin[6:4], data_pin[3:1], enabled[0]}
-    serial_cfg = (1 << 9) | (0 << 8) | (1 << 7) | (7 << 4) | (0 << 1) | 1
+    writes.append((0x02, 0))  # Lane 0, GPIO0 RX
+    writes.append((0x03, prescaler << 8))  # initial timer disarmed
+    # Framed RX, LSB first, active-high GPIO7 qualifier, sample GPIO0.
+    serial_cfg = (1 << 10) | (1 << 9) | (1 << 7) | (7 << 4) | 1
     writes.append((0x05, serial_cfg))
 
     # Resident rules 0–7: timeout in states 2–9, serial capture, reload bit_ticks
@@ -69,29 +72,17 @@ def host_writes(baud=BAUD, clock_hz=CLOCK_HZ):
     writes.append((0x20, sram_addr(0, FALL, 0)))
     writes.append((0x21, sram_action(0, start_ticks, 0, 1)))
 
-    # SRAM: timeout, state 1 → start first data bit, state 2, no capture
+    # SRAM: timeout, state 1 → schedule the first data-bit center
     writes.append((0x20, sram_addr(0, TIMEOUT, 1)))
     writes.append((0x21, sram_action(0, bit_ticks, 0, 2)))
 
-    # SRAM: timeout, state 10 → stop bit done, return idle, disarm timer
+    # SRAM: timeout, state 10 → stop sampled by the serial unit, return idle
     writes.append((0x20, sram_addr(0, TIMEOUT, 10)))
     writes.append((0x21, sram_action(0, 0, 0, 0)))
 
-    # SRAM no-ops: edge events during timer-active states must NOT reset the timer.
-    # gpio[0] transitions on bit boundaries; without an entry the cold miss returns
-    # action=0 (timer_continue=0, timer_reload=0, state=0) which kills the frame.
-    # State 1 (centering): only a RISE is possible (bit0=1 raises gpio before timeout)
-    writes.append((0x20, sram_addr(0, RISE, 1)))
-    writes.append((0x21, sram_action(1, 0, 0, 1)))
-    # States 2–9 (data bits): consecutive bit transitions produce RISE or FALL edges
-    for s in range(2, 10):
-        writes.append((0x20, sram_addr(0, RISE, s)))
-        writes.append((0x21, sram_action(1, 0, 0, s)))
-        writes.append((0x20, sram_addr(0, FALL, s)))
-        writes.append((0x21, sram_action(1, 0, 0, s)))
-    # State 10 (stop bit window): bit7→stop RISE possible if bit7=0
-    writes.append((0x20, sram_addr(0, RISE, 10)))
-    writes.append((0x21, sram_action(1, 0, 0, 10)))
+    # A return to high after a framing error leaves the idle state alone.
+    writes.append((0x20, sram_addr(0, RISE, 0)))
+    writes.append((0x21, sram_action(1, 0, 0, 0)))
 
     return writes
 
@@ -101,8 +92,10 @@ if __name__ == "__main__":
     parser.add_argument("--baud", type=int, default=BAUD)
     parser.add_argument("--clock-hz", type=int, default=CLOCK_HZ)
     args = parser.parse_args()
-    print(f"# BIT_TICKS={round(args.clock_hz/args.baud/(PRESCALER+1))} "
-          f"START_TICKS={round(args.clock_hz/args.baud/(PRESCALER+1)*0.5)} "
-          f"PRESCALER={PRESCALER}")
+    try:
+        prescaler, bit_ticks, start_ticks = timing(args.baud, args.clock_hz)
+    except ValueError as error:
+        parser.error(str(error))
+    print(f"# BIT_TICKS={bit_ticks} START_TICKS={start_ticks} PRESCALER={prescaler}")
     for address, value in host_writes(args.baud, args.clock_hz):
         print(f"{address:02x} {value:08x}")

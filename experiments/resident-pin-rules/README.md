@@ -13,9 +13,9 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 | 0 | Write bit 0 to start a stopped lane and clear its counters. Write bit 1 to stop and release the output. |
 | 1 | Read running, SRAM pending, output enabled in bits 0–2 and state in bits 7–3. |
 | 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, and initial state in bits 9–5. |
-| 3 | While stopped, set the initial timer in clocks. Zero disables the timer. |
+| 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
-| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, and bit 9 selects LSB-first. |
+| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, and bit 10 enables framed receive. |
 | 6 | Write one TX byte. Read TX and RX counts in bits 2–0 and 5–3, followed by TX overflow, TX underrun, and RX overflow in bits 6–8. |
 | 7 | Read and pop one received byte. An empty read returns zero. |
 | 8–15 | While stopped, write a resident rule. The lowest matching row wins. |
@@ -26,7 +26,11 @@ To load the SRAM, stop both lanes and write the address to `0x20`. Write each ac
 
 An action holds the next state in bits 4–0, the output operation in bits 6–5 (keep, release, low, high), and the timer reload in bits 14–7. When bit 15 is set, the timer continues its countdown. Otherwise it reloads from the action and a zero value disarms it.
 
+Timer reloads use the current prescaler phase. The first tick after a reload can arrive in fewer than prescaler + 1 clocks.
+
 Setting bit 31 of a resident rule selects serial actions. Action bits 5 and 6 then request capture and emit, respectively. Capture samples the configured data input and advances the bit index. Emit updates the output from the next indexed TX bit. The eighth capture queues a received byte and consumes one TX byte. A deselection releases output drive and discards partial-byte state. STOP also clears both four-byte FIFOs and their fault flags. Without a queued TX byte the output sends ones and a capture raises underrun. An overflow preserves the already queued bytes.
+
+Framed receive releases the output and suppresses TX activity. While its timer runs, the lane follows timeouts and ignores input edges. It buffers the eight captured bits and queues the byte only if the data input is high at the next timeout.
 
 ## Results
 
@@ -60,13 +64,23 @@ Load these pairs while stopped, preload TX via register `0x06`, and start lane 0
 | 10 MHz | 0 ns | 0.050 ns |
 | 7.5 MHz | 5 ns | 7.549 ns |
 
-The measured edge margin is for ideal digital models with the stated extra delay. The serial revision maps to 0.1118 mm² including SRAM, with +4.458 ns worst pre-layout max-delay slack at 60 MHz. It retains the earlier 20 Mb/s pulse benchmark result. The SPI test uses a preloaded four-byte burst. UART, I²C, and board-level timing are open for this engine.
+The measured edge margin is for ideal digital models with the stated extra delay. The SPI revision maps to 0.1118 mm² including SRAM, with +4.458 ns worst pre-layout max-delay slack at 60 MHz. It retains the earlier 20 Mb/s pulse benchmark result. The SPI test uses a preloaded four-byte burst. Board-level timing remains open.
 
 A separate continuous test transferred 32 bytes in both directions at 4.29 MHz with the same added pin delays. The simulated host drained and refilled the FIFOs as the peer clocked. It took about 1.833 µs to read and write one byte through the full-width host handshake, compared with 1.867 µs for a wire byte at that rate. The mode 0 continuous test failed at 5 MHz, where a wire byte takes 1.600 µs. The short burst results use preloaded transmit data.
 
+## UART, I²C, and 1-Wire demos
+
+Load one register program while the lane is stopped. These examples use lane 0 and expect a 60 MHz core clock.
+
+| Demo | Pins and scope | Checks passed with both memory models |
+|---|---|---|
+| `uart_program.py` | GPIO0 receives 8N1. Hold the GPIO7 qualifier high. | 9600 and 115200 baud, back-to-back frames, invalid stop bit rejection, and released RX output. |
+| `i2c_program.py` | GPIO0 is SCL. GPIO1 is open-drain SDA and needs a pull-up. The one-shot demo ACKs any address and sends one programmed byte. | 100 and 400 kHz clock settings, ACK held during SCL high, and SDA released for the controller’s NAK. |
+| `onewire_program.py` | GPIO0 is open-drain DQ and needs a pull-up. The demo responds to reset with a presence pulse. | Four resets with a resolved bus, resetting successfully again after the chip’s own presence edges. |
+
 ## Routed build
 
-The 8×4 SRAM layout passed all ten Tiny Tapeout prechecks at the 60 MHz target. Extracted worst setup and hold slack were +6.432 ns and +0.119 ns. The routed design uses 0.1529 mm² of standard cells and SRAM. LVS matched, the final power-grid report connected both rails, and routing and antenna violation counts were zero. STA reports 77 maximum-fanout violations. The exact submission netlist passed the collision, pulse-stream and SPI functional pin tests, including the four-mode continuous test at 4.29 MHz. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/49118539273)
+The earlier 8×4 SRAM SPI layout passed all ten Tiny Tapeout prechecks at the 60 MHz target. Extracted worst setup and hold slack were +6.432 ns and +0.119 ns. The routed design uses 0.1529 mm² of standard cells and SRAM. LVS matched, the final power-grid report connected both rails, and routing and antenna violation counts were zero. STA reports 77 maximum-fanout violations. The exact submission netlist passed the collision, pulse-stream and SPI functional pin tests, including the four-mode continuous test at 4.29 MHz. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/49118539273)
 
 ## Reproduce
 

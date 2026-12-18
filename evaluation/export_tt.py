@@ -109,7 +109,8 @@ def export(candidate, destination, clock_hz, author, sram=False):
                                   + "\n" + (ROOT / "shared/host.md").read_text())
     if candidate == "resident-pin-rules":
         (destination / "tools").mkdir()
-        shutil.copy2(candidate_dir / "spi_program.py", destination / "tools")
+        for source in sorted(candidate_dir.glob("*_program.py")):
+            shutil.copy2(source, destination / "tools")
     else:
         for path in ("tools", "examples"):
             shutil.copytree(candidate_dir / path, destination / path,

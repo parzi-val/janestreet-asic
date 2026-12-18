@@ -6,11 +6,30 @@ module tb_rules;
     reg clk = 0, rst_n = 0, measure = 0;
     always #(TICK/2) clk = !clk;
     reg [7:0] ui = 0, gpio = 0;
+    bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
     integer pad_ps = 0;
     wire [7:0] uo, out, oe, input_pads, output_pads, enable_pads;
-    assign #(pad_ps) input_pads = gpio;
+    tri1 dq, sda;
+    assign dq = gpio[0] ? 1'bz : 1'b0;
+    assign dq = enable_pads[0] ? output_pads[0] : 1'bz;
+    assign sda = gpio[1] ? 1'bz : 1'b0;
+    assign sda = enable_pads[1] ? output_pads[1] : 1'bz;
+    assign #(pad_ps) input_pads = {gpio[7:2], use_i2c_bus ? sda : gpio[1],
+                                   use_onewire_bus ? dq : gpio[0]};
     assign #(pad_ps) output_pads = out;
     assign #(pad_ps) enable_pads = oe;
+    always @(oe[0])
+        if (check_uart_pins && oe[0] !== 0)
+            $fatal(1, "UART drives GPIO0 while receiving");
+    always @(enable_pads[0] or output_pads[0])
+        if (use_onewire_bus && enable_pads[0] && output_pads[0] !== 0)
+            $fatal(1, "1-Wire drives DQ high");
+    always @(enable_pads[1] or output_pads[1])
+        if (use_i2c_bus && enable_pads[1] && output_pads[1] !== 0)
+            $fatal(1, "I2C drives SDA high");
+    always @(sda)
+        if (i2c_ack_high && sda !== 0)
+            $fatal(1, "I2C target released ACK while SCL was high");
 
     tt_um_js_protocol_emulator dut (
         .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
@@ -396,9 +415,9 @@ module tb_rules;
     endtask
 
     // -------------------------------------------------------------------------
-    // UART receive: 8N1 115200 baud, prescaler=4, all 8 data-bit timeouts resident
+    // UART receive: 8N1, with all eight data-bit timeouts resident.
     // -------------------------------------------------------------------------
-    localparam integer UART_BIT_CLOCKS = 521;   // 60 MHz / 115200 ≈ 521
+    integer uart_bit_clocks = 521;
 
     task automatic load_uart_rules;
         string program_path;
@@ -418,38 +437,48 @@ module tb_rules;
         $fclose(file_id);
     endtask
 
-    task automatic send_uart_byte(input [7:0] data);
+    task automatic send_uart_byte(input [7:0] data, input bit good_stop);
         gpio[0] = 0;
-        #(UART_BIT_CLOCKS * TICK);
+        #(uart_bit_clocks * TICK);
         for (integer i = 0; i < 8; i++) begin
             gpio[0] = data[i];
-            #(UART_BIT_CLOCKS * TICK);
+            #(uart_bit_clocks * TICK);
         end
-        gpio[0] = 1;
-        #(UART_BIT_CLOCKS * TICK);
+        gpio[0] = good_stop;
+        #(uart_bit_clocks * TICK);
     endtask
 
     task automatic uart_receive;
         integer uart_byte_arg;
         reg [7:0] test_byte;
+        if ($value$plusargs("uart_bit_clocks=%d", uart_bit_clocks) && uart_bit_clocks < 1)
+            $fatal(1, "UART bit period must be positive");
         gpio[0] = 1;
         gpio[7] = 1;    // always-active qualify pin for rule_serial
         load_uart_rules();
+        check_uart_pins = 1;
+        if (oe[0] !== 0) $fatal(1, "UART drives GPIO0 before START");
         write_reg(8'h00, 1);
         repeat (4) @(negedge clk);
         test_byte = $value$plusargs("uart_byte=%h", uart_byte_arg) ? uart_byte_arg[7:0] : 8'hA5;
-        send_uart_byte(test_byte);
-        // Allow stop-bit SRAM return and RX FIFO write to settle
-        repeat (60) @(negedge clk);
+        send_uart_byte(test_byte, 0);
+        expect_reg(8'h06, 0);  // Bad stop: no payload or TX underrun.
+        gpio[0] = 1;
+        #(uart_bit_clocks * TICK);
+        send_uart_byte(test_byte, 1);
+        send_uart_byte(~test_byte, 1);
+        expect_reg(8'h06, 32'h10);  // Two back-to-back frames queued.
         expect_reg(8'h07, {24'b0, test_byte});
+        expect_reg(8'h07, {24'b0, ~test_byte});
+        expect_reg(8'h06, 0);
         write_reg(8'h00, 2);
-        $display("UART PASS byte=%02h baud=115200 prescaler=4", test_byte);
+        $display("UART PASS byte=%02h clocks_per_bit=%0d bad stop rejected", test_byte, uart_bit_clocks);
     endtask
 
     // -------------------------------------------------------------------------
     // 1-Wire: reset + presence pulse timing, prescaler=255 (4.267 µs/tick)
     // -------------------------------------------------------------------------
-    localparam integer OW_RESET_CLOCKS = 36_000;   // 600 µs at 60 MHz
+    localparam integer OW_DELAY_MIN_NS  = 15_000;
     localparam integer OW_DELAY_MAX_NS  = 60_000;
     localparam integer OW_PULSE_MIN_NS  = 60_000;
     localparam integer OW_PULSE_MAX_NS  = 240_000;
@@ -474,39 +503,50 @@ module tb_rules;
 
     task automatic onewire_presence;
         time t_release, t_drive, t_release2;
-        time delay_ns, pulse_ns;
+        time delay_ns, pulse_ns, min_delay, max_delay;
+        use_onewire_bus = 1;
         gpio[0] = 1;
+        write_reg(8'h0f, rule(3, 1, 0, 1));  // A stale rule could intercept reset qualification.
         load_onewire_rules();
         write_reg(8'h00, 1);
         repeat (4) @(negedge clk);
 
-        // Reset pulse: master holds bus low for 600 µs (36 000 clocks)
-        gpio[0] = 0;
-        #(OW_RESET_CLOCKS * TICK);
-        gpio[0] = 1;
-        t_release = $time;
+        min_delay = OW_DELAY_MAX_NS;
+        max_delay = 0;
+        for (integer trial = 0; trial < 4; trial++) begin
+            repeat (34 + 61*trial) @(negedge clk);
+            gpio[0] = 0;
+            #(trial[0] ? 36000*TICK : 480_000_000);
+            gpio[0] = 1;
+            t_release = $time;
+            #1;
+            if (dq !== 1) $fatal(1, "1-Wire master release did not raise DQ");
 
-        // Presence pulse: target drives oe[0]=1, out[0]=0 (open-drain low)
-        wait (oe[0] === 1 && out[0] === 0);
-        t_drive = $time;
-        wait (oe[0] === 0);
-        t_release2 = $time;
+            wait (dq === 0);
+            t_drive = $time;
+            wait (dq === 1);
+            t_release2 = $time;
 
-        delay_ns = (t_drive - t_release) / 1000;
-        pulse_ns  = (t_release2 - t_drive) / 1000;
-        if (delay_ns > OW_DELAY_MAX_NS)
-            $fatal(1, "1-Wire presence delay %0d ns exceeds 60 µs", delay_ns);
-        if (pulse_ns < OW_PULSE_MIN_NS || pulse_ns > OW_PULSE_MAX_NS)
-            $fatal(1, "1-Wire presence pulse %0d ns outside 60–240 µs", pulse_ns);
+            delay_ns = (t_drive - t_release) / 1000;
+            pulse_ns  = (t_release2 - t_drive) / 1000;
+            if (delay_ns < OW_DELAY_MIN_NS || delay_ns > OW_DELAY_MAX_NS)
+                $fatal(1, "1-Wire presence delay %0d ns outside 15–60 µs", delay_ns);
+            if (pulse_ns < OW_PULSE_MIN_NS || pulse_ns > OW_PULSE_MAX_NS)
+                $fatal(1, "1-Wire presence pulse %0d ns outside 60–240 µs", pulse_ns);
+            if (delay_ns < min_delay) min_delay = delay_ns;
+            if (delay_ns > max_delay) max_delay = delay_ns;
+            repeat (4) @(negedge clk);
+            expect_reg(8'h01, 1);  // Running, idle, bus released.
+        end
         write_reg(8'h00, 2);
-        $display("ONEWIRE PASS delay=%0d_ns pulse=%0d_ns", delay_ns, pulse_ns);
+        $display("ONEWIRE PASS 4 resets delay=%0d..%0d ns pulse=%0d ns", min_delay, max_delay, pulse_ns);
     endtask
 
     // -------------------------------------------------------------------------
     // I²C target: always-ACK, single data byte, edge-driven (no timer)
     // Lane 0: input=SCL (GPIO0), output=SDA (GPIO1)
     // -------------------------------------------------------------------------
-    localparam integer I2C_HALF = 300;   // 300 clocks ≈ 5 µs half-period (100 kHz)
+    integer i2c_high_clocks = 300, i2c_low_clocks = 300;
 
     task automatic load_i2c_rules;
         string program_path;
@@ -528,7 +568,12 @@ module tb_rules;
 
     task automatic i2c_read;
         reg [7:0] rcv_byte;
-        reg sda_bit;
+        integer expected_byte;
+        if ($value$plusargs("i2c_high_clocks=%d", i2c_high_clocks) && i2c_high_clocks < 1)
+            $fatal(1, "I2C high period must be positive");
+        if ($value$plusargs("i2c_low_clocks=%d", i2c_low_clocks) && i2c_low_clocks < 1)
+            $fatal(1, "I2C low period must be positive");
+        use_i2c_bus = 1;
         // Idle: SCL=1, SDA=1
         gpio[0] = 1; gpio[1] = 1;
         load_i2c_rules();
@@ -537,66 +582,67 @@ module tb_rules;
 
         // START: SDA falls while SCL high
         gpio[1] = 0;
-        #(I2C_HALF * TICK);
+        #(i2c_high_clocks * TICK);
         gpio[0] = 0;
-        #(I2C_HALF * TICK);
+        #(i2c_low_clocks * TICK);
 
         // Send 8 address byte clocks (content irrelevant — target always ACKs)
         for (integer i = 0; i < 8; i++) begin
             gpio[1] = 1;
             gpio[0] = 1;
-            #(I2C_HALF * TICK);
+            #(i2c_high_clocks * TICK);
             gpio[0] = 0;
-            #(I2C_HALF * TICK);
+            #(i2c_low_clocks * TICK);
         end
 
         // ACK slot: master releases SDA, target must drive it LOW
         gpio[1] = 1;
+        if (sda !== 0 || oe[1] !== 1)
+            $fatal(1, "I2C target did not assert ACK before SCL rose");
+        i2c_ack_high = 1;
         gpio[0] = 1;
-        #1;   // let DUT combinational outputs settle
-        if (oe[1] !== 1 || out[1] !== 0)
-            $fatal(1, "I2C: target did not ACK (oe=%b out=%b)", oe[1], out[1]);
-        #(I2C_HALF * TICK - 1);
+        #(i2c_high_clocks * TICK);
+        if (sda !== 0 || oe[1] !== 1)
+            $fatal(1, "I2C target released ACK while SCL was high");
+        i2c_ack_high = 0;
         gpio[0] = 0;
-        #(I2C_HALF * TICK);
+        #(i2c_low_clocks * TICK);
 
         // Data byte: 8 SCL clocks, sample SDA on each SCL rise
         rcv_byte = 0;
         for (integer b = 7; b >= 0; b--) begin
             gpio[1] = 1;   // master releases SDA for reading
             gpio[0] = 1;
-            #1;
-            // oe=1,out=0 → driving LOW (bit=0); oe=0 → released (bit=1)
-            sda_bit = (oe[1] === 1 && out[1] === 0) ? 1'b0 : 1'b1;
-            rcv_byte[b] = sda_bit;
-            #(I2C_HALF * TICK - 1);
+            rcv_byte[b] = sda;
+            #(i2c_high_clocks * TICK);
+            if (sda !== rcv_byte[b])
+                $fatal(1, "I2C data bit %0d changed while SCL was high", b);
             gpio[0] = 0;
-            #(I2C_HALF * TICK);
+            #(i2c_low_clocks * TICK);
         end
 
         // NAK: master holds SDA high for 1 clock, then STOP
         gpio[1] = 1;
+        if (sda !== 1 || oe[1] !== 0)
+            $fatal(1, "I2C target drove SDA in controller ACK/NAK slot");
         gpio[0] = 1;
-        #(I2C_HALF * TICK);
-        // STOP: SDA rises while SCL high (already SCL=1)
+        #(i2c_high_clocks * TICK);
         gpio[0] = 0;
-        #(I2C_HALF * TICK);
+        gpio[1] = 0;
+        #(i2c_low_clocks * TICK);
         gpio[0] = 1;
-        #(I2C_HALF * TICK);
+        #(i2c_high_clocks * TICK);
         gpio[1] = 1;
 
         repeat (4) @(negedge clk);
+        expect_reg(8'h01, 32'h91);  // Terminal state 18, lane running and SDA released.
         write_reg(8'h00, 2);
 
-        begin
-            integer expected_byte;
-            if (!$value$plusargs("i2c_byte=%h", expected_byte))
-                expected_byte = 8'h28;
-            if (rcv_byte !== expected_byte[7:0])
-                $fatal(1, "I2C data mismatch: got 0x%02h expected 0x%02h",
-                       rcv_byte, expected_byte[7:0]);
-            $display("I2C PASS data=0x%02h", rcv_byte);
-        end
+        if (!$value$plusargs("i2c_byte=%h", expected_byte))
+            expected_byte = 8'h28;
+        if (rcv_byte !== expected_byte[7:0])
+            $fatal(1, "I2C data mismatch: got 0x%02h expected 0x%02h", rcv_byte, expected_byte[7:0]);
+        $display("I2C PASS data=0x%02h clocks high=%0d low=%0d", rcv_byte, i2c_high_clocks, i2c_low_clocks);
     endtask
 
     integer half, spi_mode, spi_half_ps;
@@ -640,7 +686,7 @@ module tb_rules;
     end
 
     initial begin
-        #(200_000*TICK);    // ~3.3 ms — covers 1-Wire 600 µs reset + presence
+        #(240_000*TICK);    // 4 ms covers four 1-Wire resets or three frames at 9600 baud.
         $fatal(1, "Test timed out");
     end
 endmodule

@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
 from run import TOP, WRAPPER, functional_cell_models, run
 from spi_program import host_writes
-from uart_program import host_writes as uart_writes
+from uart_program import CLOCK_HZ, host_writes as uart_writes
 from onewire_program import host_writes as onewire_writes
 from i2c_program import host_writes as i2c_writes
 
@@ -67,29 +67,33 @@ def stream_sweep(sim, label, incumbent=False, vcd=None):
 
 
 def uart_sweep(sim, label):
-    program = BUILD / "uart.txt"
-    (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
-                                        for addr, data in uart_writes()))
-    for byte_val in (0x00, 0xA5, 0xFF, 0x42):
-        name = f"{label}-uart-{byte_val:02x}"
-        output = simulate(sim, name, f"+uart_program={program}",
-                          f"+uart_byte={byte_val:02x}", "+uart_test")
-        if "UART PASS" not in output:
-            raise RuntimeError(f"Missing UART pass for {name}")
-        print(label, output.splitlines()[-2], flush=True)
+    for baud, test_bytes in ((115_200, (0x00, 0xA5, 0xFF, 0x42)), (9600, (0xA5,))):
+        program = BUILD / f"uart-{baud}.txt"
+        (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                            for addr, data in uart_writes(baud)))
+        for byte_val in test_bytes:
+            name = f"{label}-uart-{baud}-{byte_val:02x}"
+            output = simulate(sim, name, f"+uart_program={program}",
+                              f"+uart_byte={byte_val:02x}", "+uart_test",
+                              f"+uart_bit_clocks={round(CLOCK_HZ / baud)}")
+            if "UART PASS" not in output:
+                raise RuntimeError(f"Missing UART pass for {name}")
+            print(label, output.splitlines()[-2], flush=True)
 
 
 def i2c_sweep(sim, label):
-    data_byte = 0x28
-    program = BUILD / "i2c.txt"
-    (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
-                                        for addr, data in i2c_writes(data_byte)))
-    name = f"{label}-i2c"
-    output = simulate(sim, name, f"+i2c_program={program}",
-                      f"+i2c_byte={data_byte:02x}", "+i2c_test")
-    if "I2C PASS" not in output:
-        raise RuntimeError(f"Missing I2C pass for {name}")
-    print(label, output.splitlines()[-2], flush=True)
+    for high, low in ((300, 300), (71, 79)):
+        for data_byte in (0x28, 0xA7):
+            program = BUILD / f"i2c-{data_byte:02x}.txt"
+            (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                                for addr, data in i2c_writes(data_byte)))
+            name = f"{label}-i2c-{high}-{low}-{data_byte:02x}"
+            output = simulate(sim, name, f"+i2c_program={program}",
+                              f"+i2c_byte={data_byte:02x}", "+i2c_test",
+                              f"+i2c_high_clocks={high}", f"+i2c_low_clocks={low}")
+            if "I2C PASS" not in output:
+                raise RuntimeError(f"Missing I2C pass for {name}")
+            print(label, output.splitlines()[-2], flush=True)
 
 
 def onewire_sweep(sim, label):
@@ -279,6 +283,8 @@ def main():
                     raise RuntimeError("Missing mapped collision pass")
                 print(label, output.splitlines()[0], flush=True)
                 spi_sweep(sim, label)
+                uart_sweep(sim, label)
+                onewire_sweep(sim, label)
                 i2c_sweep(sim, label)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)

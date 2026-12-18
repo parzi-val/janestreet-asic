@@ -6,16 +6,15 @@ No timer needed — the protocol is entirely edge-driven.
 
 State machine:
   0–7:  receive address byte (8 SCL rising edges advance state; falls are no-ops)
-  8:    ACK slot — fall drives SDA LOW; rise releases and enters data phase
+  8:    ACK slot — fall drives SDA low; rise advances state with SDA held low
   9–16: transmit data byte — fall drives SDA per data bit; rise advances state
   17:   master ACK/NAK — fall releases SDA; rise is terminal (state 18)
 
 All 8 resident rule slots hold the data-byte fall handlers (states 9–16).
-Everything else goes to SRAM (28 entries total).
+Everything else goes to SRAM.
 """
 
 import argparse
-import sys
 
 FALL, RISE = 2, 1
 LOW, RELEASE = 2, 1   # drive values: 2=LOW (oe=1,out=0), 1=RELEASE (oe=0)
@@ -81,9 +80,9 @@ def host_writes(data_byte=0x28):
     writes.append((0x20, sram_addr(0, FALL, 8)))
     writes.append((0x21, sram_action(1, 0, LOW, 8)))
 
-    # ACK: rise in state 8 → release SDA, start data phase at state 9
+    # Hold ACK across the high phase. The next falling edge sets data bit 7.
     writes.append((0x20, sram_addr(0, RISE, 8)))
-    writes.append((0x21, sram_action(1, 0, RELEASE, 9)))
+    writes.append((0x21, sram_action(1, 0, 0, 9)))
 
     # Data byte: 8 rising edges advance state 9→10→…→17 (master sampling)
     for s in range(9, 17):
@@ -97,6 +96,11 @@ def host_writes(data_byte=0x28):
     # Master ACK/NAK: rise in state 17 → terminal (state 18)
     writes.append((0x20, sram_addr(0, RISE, 17)))
     writes.append((0x21, sram_action(1, 0, 0, 18)))
+
+    # The host rearms this one-shot program. Ignore STOP clocks in the meantime.
+    for event in (FALL, RISE):
+        writes.append((0x20, sram_addr(0, event, 18)))
+        writes.append((0x21, sram_action(1, 0, 0, 18)))
 
     return writes
 

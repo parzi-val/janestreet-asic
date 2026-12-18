@@ -27,18 +27,21 @@ module rule_lane #(
     reg [15:0] retired, dropped;
 
     wire pin_level = gpio_in[input_pin];
-    wire edge_seen = pin_level != previous;
+    wire serial_enabled, serial_selected, serial_bit, framed_rx;
+    // In framed receive the start edge arms the timer. Bit transitions during
+    // the frame must leave the sampling schedule alone.
+    wire edge_seen = pin_level != previous && !(serial_enabled && framed_rx && timer != 0);
     wire tick = prescale_count == 0;
+    wire timeout = timer == 1 && tick;
     wire [1:0] event_code = edge_seen ? (pin_level ? 2'd1 : 2'd2) :
-                            timer == 1 && tick ? 2'd3 : 2'd0;
+                            timeout ? 2'd3 : 2'd0;
     wire [6:0] key = {event_code, state};
     wire stop = host_wr && host_addr == 0 && host_wdata[1];
     wire start = host_wr && host_addr == 0 && host_wdata[0] && !running && !stop;
     wire program_rule = host_wr && host_addr[3] && !running;
     wire [7:0] pin_mask = 8'b1 << {LANE, output_pin};
-    wire serial_enabled, serial_selected, serial_bit;
     wire [31:0] serial_config, fifo_status, serial_rx;
-    wire pin_enabled = serial_enabled ? serial_selected : drive[1];
+    wire pin_enabled = serial_enabled ? serial_selected && !framed_rx : drive[1];
     assign gpio_out = (serial_enabled ? serial_bit : drive == 2'd3) ? pin_mask : 8'b0;
     assign gpio_oe = running && pin_enabled ? pin_mask : 8'b0;
 
@@ -69,6 +72,7 @@ module rule_lane #(
         .write_tx(host_wr && host_addr == 6), .read_rx(host_rd && host_addr == 7),
         .host_wdata(host_wdata), .gpio_in(gpio_in),
         .operation(commit && serial_action ? action[6:5] : 2'b0),
+        .timeout(timeout), .framed_rx(framed_rx),
         .enabled(serial_enabled), .selected(serial_selected), .tx_bit(serial_bit),
         .config_data(serial_config), .fifo_status(fifo_status), .rx_data(serial_rx)
     );
