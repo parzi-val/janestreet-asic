@@ -19,6 +19,7 @@ module rule_lane #(
     reg [7:0] valid;
     reg [2:0] input_pin;
     reg [1:0] output_pin;
+    reg open_drain;
     reg [4:0] initial_state, state;
     reg [7:0] initial_timer, timer;
     reg [15:0] prescaler, prescale_count;
@@ -42,7 +43,8 @@ module rule_lane #(
     wire [7:0] pin_mask = 8'b1 << {LANE, output_pin};
     wire [31:0] serial_config, fifo_status, serial_rx;
     wire pin_enabled = serial_enabled ? serial_selected && !framed_rx : drive[1];
-    assign gpio_out = (serial_enabled ? serial_bit : drive == 2'd3) ? pin_mask : 8'b0;
+    wire pin_high = serial_enabled ? serial_bit : !open_drain && drive == 2'd3;
+    assign gpio_out = pin_high ? pin_mask : 8'b0;
     assign gpio_oe = running && pin_enabled ? pin_mask : 8'b0;
 
     reg resident_hit, resident_serial;
@@ -80,7 +82,7 @@ module rule_lane #(
     always @* begin
         case (host_addr)
             1: host_rdata = {24'b0, state, pin_enabled, cold_pending, running};
-            2: host_rdata = {22'b0, initial_state, output_pin, input_pin};
+            2: host_rdata = {21'b0, open_drain, initial_state, output_pin, input_pin};
             3: host_rdata = {8'b0, prescaler, initial_timer};
             4: host_rdata = {dropped, retired};
             5: host_rdata = serial_config;
@@ -101,6 +103,7 @@ module rule_lane #(
             valid <= 0;
             input_pin <= 0;
             output_pin <= 0;
+            open_drain <= 0;
             initial_state <= 0;
             initial_timer <= 0;
             prescaler <= 0;
@@ -118,7 +121,7 @@ module rule_lane #(
             previous <= pin_level;
             if (!running && host_wr) begin
                 if (host_addr == 2)
-                    {initial_state, output_pin, input_pin} <= host_wdata[9:0];
+                    {open_drain, initial_state, output_pin, input_pin} <= host_wdata[10:0];
                 if (host_addr == 3)
                     {prescaler, initial_timer} <= host_wdata[23:0];
                 if (program_rule)
@@ -150,7 +153,7 @@ module rule_lane #(
                     cold_pending <= 0;
                     state <= action[4:0];
                     if (!serial_action && action[6:5] != 0)
-                        drive <= action[6:5];
+                        drive <= open_drain && action[6:5] == 2'd3 ? 2'd1 : action[6:5];
                     if (!action[15])
                         timer <= action[14:7];
                     if (retired != 16'hffff)

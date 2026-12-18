@@ -45,8 +45,7 @@ def sram_addr(lane, event_code, state):
 
 def host_writes():
     writes = []
-    # input_pin=0 (1-Wire bus), output_pin=0, prescaler=255, initial_timer=0
-    writes.append((0x02, 0x00_00))
+    writes.append((0x02, 1 << 10))  # GPIO0 input and open-drain output
     writes.append((0x03, (PRESCALER << 8) | 0))
     writes.append((0x05, 0))  # serial mode off
 

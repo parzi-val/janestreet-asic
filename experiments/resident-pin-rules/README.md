@@ -12,7 +12,7 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 |---|---|
 | 0 | Write bit 0 to start a stopped lane and clear its counters. Write bit 1 to stop and release the output. |
 | 1 | Read running, SRAM pending, output enabled in bits 0–2 and state in bits 7–3. |
-| 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, and initial state in bits 9–5. |
+| 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, and open-drain rule output in bit 10. |
 | 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
 | 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, and bit 10 enables framed receive. |
@@ -25,6 +25,8 @@ The rule word takes a seven-bit key in bits 6–0, a seven-bit mask in bits 13�
 To load the SRAM, stop both lanes and write the address to `0x20`. Write each action to `0x21`, which advances the address. Each address is `{lane, event, state}`.
 
 An action holds the next state in bits 4–0, the output operation in bits 6–5 (keep, release, low, high), and the timer reload in bits 14–7. When bit 15 is set, the timer continues its countdown. Otherwise it reloads from the action and a zero value disarms it.
+
+With open-drain rule output enabled, the output data stays low and rules change only whether it drives the pin. A high action releases the pin in this mode.
 
 Timer reloads use the current prescaler phase. The first tick after a reload can arrive in fewer than prescaler + 1 clocks.
 

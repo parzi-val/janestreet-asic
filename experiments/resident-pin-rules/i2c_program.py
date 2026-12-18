@@ -6,7 +6,7 @@ No timer needed — the protocol is entirely edge-driven.
 
 State machine:
   0–7:  receive address byte (8 SCL rising edges advance state; falls are no-ops)
-  8:    ACK slot — fall drives SDA low; rise advances state with SDA held low
+  8:    ACK slot — fall drives SDA low and rise advances state with SDA held low
   9–16: transmit data byte — fall drives SDA per data bit; rise advances state
   17:   master ACK/NAK — fall releases SDA; rise is terminal (state 18)
 
@@ -46,8 +46,8 @@ def host_writes(data_byte=0x28):
     """
     writes = []
 
-    # Lane 0 config: initial_state=0, output_pin=1 (GPIO1=SDA), input_pin=0 (GPIO0=SCL)
-    writes.append((0x02, (0 << 5) | (1 << 3) | 0))   # = 0x08
+    # GPIO0 SCL input, GPIO1 SDA output in open-drain mode.
+    writes.append((0x02, (1 << 10) | (1 << 3)))
     writes.append((0x03, 0))                            # prescaler=0, initial_timer=0
     # serial_enabled=0 (no event gating or serial capture/emit needed)
     writes.append((0x05, 0))
