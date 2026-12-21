@@ -19,6 +19,7 @@ from run import TOP, WRAPPER, functional_cell_models, run
 from spi_program import host_writes
 from uart_program import CLOCK_HZ, host_writes as uart_writes
 from uart_tx_program import host_writes as uart_tx_writes
+from concurrent_program import echo_writes, i2c_uart_writes
 from onewire_program import host_writes as onewire_writes
 from i2c_program import host_writes as i2c_writes
 
@@ -156,6 +157,28 @@ def protocol_sweep(sim, label):
     uart_tx_sweep(sim, label)
     onewire_sweep(sim, label)
     i2c_sweep(sim, label)
+    concurrent_sweep(sim, label)
+
+
+def concurrent_sweep(sim, label):
+    i2c_uart = i2c_uart_writes(0x42, 0xA7, bytes.fromhex("4200a5ff"))
+    cases = (
+        ("uart-echo-115200", echo_writes(), "UART ECHO PASS",
+         ["+uart_echo_test", "+uart_bit_clocks=521"]),
+        ("uart-echo-9600", echo_writes(9600), "UART ECHO PASS",
+         ["+uart_echo_test", "+uart_bit_clocks=6250"]),
+        ("i2c-uart-100k", i2c_uart, "I2C UART PASS",
+         ["+i2c_uart_test", "+i2c_high_clocks=300", "+i2c_low_clocks=300"]),
+        ("i2c-uart-400k", i2c_uart, "I2C UART PASS",
+         ["+i2c_uart_test", "+i2c_high_clocks=71", "+i2c_low_clocks=79"]),
+    )
+    for name, writes, marker, options in cases:
+        program = BUILD / f"{name}.txt"
+        (ROOT / program).write_text("".join(f"{address:02x} {value:08x}\n" for address, value in writes))
+        output = simulate(sim, f"{label}-{name}", f"+uart_program={program}", *options)
+        if marker not in output:
+            raise RuntimeError(f"Missing {name} pass for {label}")
+        print(label, output.splitlines()[-2], flush=True)
 
 
 def replay(netlist, model_dir, sram_model):

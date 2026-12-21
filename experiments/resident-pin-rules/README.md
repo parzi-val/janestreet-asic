@@ -76,7 +76,7 @@ A separate continuous test transferred 32 bytes in both directions at 4.29 MHz w
 
 ## UART, I²C, and 1-Wire demos
 
-Load one register program while the lane is stopped. These examples use lane 0 and expect a 60 MHz core clock.
+Load a register program while the relevant lanes are stopped. The examples expect a 60 MHz core clock.
 
 | Demo | Pins and scope | Checks passed with both memory models |
 |---|---|---|
@@ -87,8 +87,20 @@ Load one register program while the lane is stopped. These examples use lane 0 a
 
 The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
 
+## Concurrent demos
 
-## Routed build
+Generate the two lane programs with `concurrent_program.py`. This script and the protocol generators are included in the Tiny Tapeout export under `tools/`.
+
+```sh
+python3 experiments/resident-pin-rules/concurrent_program.py uart-echo --baud 115200
+python3 experiments/resident-pin-rules/concurrent_program.py i2c-uart --address 0x42 --value 0xa7 --data 4200a5ff
+```
+
+Load each register list and write `1` to lane start registers `0x00` and `0x10`. Hold GPIO7 high to qualify UART. For echo, GPIO0 receives and GPIO4 transmits. Call `service_echo(read_register, write_register)` from the board host while both lanes run. Each successful call relays one byte between the two FIFOs over the shared nibble link.
+
+For the second demo, GPIO0 is SCL, GPIO1 is SDA, and GPIO4 transmits the queued UART bytes. Add pull-ups for I²C as required by the board. The controller can read the configured I²C value while UART is active. The tests check actual overlap at the pins. Echo relays five bytes at 9600 and 115200 baud. The I²C fixture reads two bytes at 100 and 400 kHz while the UART fixture receives four frames at 115200 baud.
+
+## Parent layout
 
 The 8×4 SRAM layout at `777872e` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +6.663 ns and +0.108 ns. Standard cells and SRAM occupy 0.1608 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 83 maximum-fanout, seven maximum-capacitance, and one maximum-slew violation. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50336683871)
 

@@ -10,6 +10,7 @@ module tb_rules;
     always #(TICK/2) clk = !clk;
     reg [7:0] ui = 0, gpio = 0;
     bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
+    bit uart_tx_active;
     integer pad_ps = 0;
     wire [7:0] uo, out, oe, input_pads, output_pads, enable_pads;
     tri1 dq, sda;
@@ -60,9 +61,8 @@ module tb_rules;
         for (integer i = 0; i < 8; i++) beat(0, value[4*i+:4], ignored);
     endtask
 
-    task automatic expect_reg(input [7:0] address, input [31:0] expected);
+    task automatic read_reg(input [7:0] address, output [31:0] value);
         reg [3:0] ignored, nibble;
-        reg [31:0] value;
         beat(1, 0, ignored);
         beat(0, address[3:0], ignored);
         beat(0, address[7:4], ignored);
@@ -70,6 +70,11 @@ module tb_rules;
             beat(0, 0, nibble);
             value[4*i+:4] = nibble;
         end
+    endtask
+
+    task automatic expect_reg(input [7:0] address, input [31:0] expected);
+        reg [31:0] value;
+        read_reg(address, value);
         if (value !== expected)
             $fatal(1, "Register %h returned %h, expected %h", address, value, expected);
     endtask
@@ -421,6 +426,12 @@ module tb_rules;
     // UART receive: 8N1, with all eight data-bit timeouts resident.
     // -------------------------------------------------------------------------
     integer uart_bit_clocks = 521;
+    localparam logic [31:0] UART_TX_PRELOAD = 32'hffa50042;
+
+    task automatic uart_timing;
+        if ($value$plusargs("uart_bit_clocks=%d", uart_bit_clocks) && uart_bit_clocks < 1)
+            $fatal(1, "UART bit period must be positive");
+    endtask
 
     task automatic load_uart_rules;
         string program_path;
@@ -454,8 +465,7 @@ module tb_rules;
     task automatic uart_receive;
         integer uart_byte_arg;
         reg [7:0] test_byte;
-        if ($value$plusargs("uart_bit_clocks=%d", uart_bit_clocks) && uart_bit_clocks < 1)
-            $fatal(1, "UART bit period must be positive");
+        uart_timing();
         gpio[0] = 1;
         gpio[7] = 1;    // always-active qualify pin for rule_serial
         load_uart_rules();
@@ -481,6 +491,7 @@ module tb_rules;
     task automatic expect_uart_tx_byte(input [7:0] expected);
         reg [7:0] actual;
         @(negedge out[4]);
+        uart_tx_active = 1;
         #(uart_bit_clocks * TICK / 2);
         if (oe[4] !== 1 || out[4] !== 0)
             $fatal(1, "UART TX did not hold the start bit low");
@@ -492,19 +503,18 @@ module tb_rules;
         #(uart_bit_clocks * TICK);
         if (oe[4] !== 1 || out[4] !== 1 || actual !== expected)
             $fatal(1, "UART TX byte or stop mismatch: got %02h expected %02h", actual, expected);
+        uart_tx_active = 0;
     endtask
 
     task automatic uart_transmit;
-        localparam logic [31:0] PRELOADED = 32'hffa50042;
-        if ($value$plusargs("uart_bit_clocks=%d", uart_bit_clocks) && uart_bit_clocks < 1)
-            $fatal(1, "UART bit period must be positive");
+        uart_timing();
         gpio[7] = 1;
         load_uart_rules();
         expect_reg(8'h16, 4);
         write_reg(8'h10, 1);
         wait (oe[4] === 1 && out[4] === 1);
         for (integer index = 0; index < 4; index++)
-            expect_uart_tx_byte(PRELOADED[index*8+:8]);
+            expect_uart_tx_byte(UART_TX_PRELOAD[index*8+:8]);
         expect_reg(8'h16, 0);
         #(2 * uart_bit_clocks * TICK);
         if (oe[4] !== 1 || out[4] !== 1)
@@ -515,6 +525,55 @@ module tb_rules;
         write_reg(8'h10, 2);
         if (oe[4] !== 0) $fatal(1, "UART TX pin did not release after STOP");
         $display("UART TX PASS 5 bytes clocks_per_bit=%0d", uart_bit_clocks);
+    endtask
+
+    task automatic uart_echo;
+        localparam logic [39:0] PAYLOAD = 40'h3cff00a555;
+        reg [31:0] rx_status, tx_status, data;
+        bit peer_sending;
+
+        uart_timing();
+        gpio[0] = 1;
+        gpio[7] = 1;
+        load_uart_rules();
+        check_uart_pins = 1;
+        if (oe[0] !== 0) $fatal(1, "UART echo drives its RX pin before START");
+        write_reg(8'h00, 1);
+        write_reg(8'h10, 1);
+        wait (oe[4] === 1 && out[4] === 1);
+        fork
+            begin
+                peer_sending = 1;
+                for (integer index = 0; index < 5; index++)
+                    send_uart_byte(PAYLOAD[index*8+:8], 1);
+                peer_sending = 0;
+            end
+            begin
+                for (integer index = 0; index < 5; index++) begin
+                    do begin
+                        // Match service_echo's register sequence on the board host.
+                        read_reg(8'h06, rx_status);
+                        read_reg(8'h16, tx_status);
+                        if ((rx_status[8:6] | tx_status[8:6]) !== 0)
+                            $fatal(1, "UART echo FIFO fault");
+                    end while (rx_status[5:3] == 0 || tx_status[2:0] == 4);
+                    read_reg(8'h07, data);
+                    write_reg(8'h16, {24'b0, data[7:0]});
+                end
+            end
+            begin
+                for (integer index = 0; index < 5; index++) begin
+                    expect_uart_tx_byte(PAYLOAD[index*8+:8]);
+                    if (index == 0 && !peer_sending)
+                        $fatal(1, "UART echo did not transmit while the peer was sending");
+                end
+            end
+        join
+        expect_reg(8'h06, 0);
+        expect_reg(8'h16, 0);
+        write_reg(8'h00, 2);
+        write_reg(8'h10, 2);
+        $display("UART ECHO PASS 5 bytes with overlapping RX and TX clocks_per_bit=%0d", uart_bit_clocks);
     endtask
 
     // -------------------------------------------------------------------------
@@ -589,6 +648,13 @@ module tb_rules;
     // Lane 0: input=SCL (GPIO0), output=SDA (GPIO1)
     // -------------------------------------------------------------------------
     integer i2c_high_clocks = 300, i2c_low_clocks = 300;
+
+    task automatic i2c_timing;
+        if ($value$plusargs("i2c_high_clocks=%d", i2c_high_clocks) && i2c_high_clocks < 1)
+            $fatal(1, "I2C high period must be positive");
+        if ($value$plusargs("i2c_low_clocks=%d", i2c_low_clocks) && i2c_low_clocks < 1)
+            $fatal(1, "I2C low period must be positive");
+    endtask
 
     task automatic load_i2c_rules;
         string program_path;
@@ -676,10 +742,7 @@ module tb_rules;
 
     task automatic i2c_read;
         integer expected_byte, target_address;
-        if ($value$plusargs("i2c_high_clocks=%d", i2c_high_clocks) && i2c_high_clocks < 1)
-            $fatal(1, "I2C high period must be positive");
-        if ($value$plusargs("i2c_low_clocks=%d", i2c_low_clocks) && i2c_low_clocks < 1)
-            $fatal(1, "I2C low period must be positive");
+        i2c_timing();
         if (!$value$plusargs("i2c_byte=%h", expected_byte))
             expected_byte = 8'h28;
         if (!$value$plusargs("i2c_address=%h", target_address))
@@ -713,6 +776,39 @@ module tb_rules;
                  target_address[6:0], expected_byte[7:0], i2c_high_clocks, i2c_low_clocks);
     endtask
 
+    task automatic i2c_with_uart;
+        uart_timing();
+        i2c_timing();
+        gpio[1:0] = 2'b11;
+        gpio[7] = 1;
+        use_i2c_bus = 1;
+        load_uart_rules();
+        write_reg(8'h00, 1);
+        write_reg(8'h10, 1);
+        wait (oe[4] === 1 && out[4] === 1);
+        fork
+            begin
+                i2c_start();
+                i2c_address(8'h85, 1);
+                if (!uart_tx_active)
+                    $fatal(1, "I2C address ACK did not overlap a UART frame");
+                i2c_read_byte(8'ha7, 1);
+                i2c_read_byte(8'ha7, 0);
+                i2c_stop();
+            end
+            begin
+                for (integer index = 0; index < 4; index++)
+                    expect_uart_tx_byte(UART_TX_PRELOAD[index*8+:8]);
+            end
+        join
+        expect_reg(8'h01, 1);
+        expect_reg(8'h16, 0);
+        write_reg(8'h00, 2);
+        write_reg(8'h10, 2);
+        $display("I2C UART PASS 2 read bytes and 4 UART frames clocks high=%0d low=%0d",
+                 i2c_high_clocks, i2c_low_clocks);
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -737,6 +833,10 @@ module tb_rules;
             uart_receive();
         end else if ($test$plusargs("uart_tx_test")) begin
             uart_transmit();
+        end else if ($test$plusargs("uart_echo_test")) begin
+            uart_echo();
+        end else if ($test$plusargs("i2c_uart_test")) begin
+            i2c_with_uart();
         end else if ($test$plusargs("onewire_test")) begin
             onewire_presence();
         end else if ($test$plusargs("i2c_test")) begin
