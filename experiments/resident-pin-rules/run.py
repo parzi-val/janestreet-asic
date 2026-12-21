@@ -2,6 +2,7 @@
 """Check resident rules and compare both engines on identical pin traffic."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -36,13 +37,16 @@ STREAM = re.compile(
 
 def compile_bench(name, sources):
     sim = BUILD / f"{name}.vvp"
+    defines = [str(source) for source in sources if str(source).startswith("-D")]
+    files = [str(source) for source in sources if not str(source).startswith("-D")]
     run([*HDL, "iverilog", "-g2012", "-s", "tb_rules", "-o", str(sim),
-         str(EXPERIMENT / "tb_rules.sv"), *map(str, sources)], ROOT / BUILD / f"{name}-compile.log")
+         *defines, str(EXPERIMENT / "tb_rules.sv"), *files], ROOT / BUILD / f"{name}-compile.log")
     return sim
 
 
 def simulate(sim, label, *options):
-    return run([*HDL, "vvp", str(sim), *options], ROOT / BUILD / f"{label}.log")
+    timeout = 480 if sim.stem == "routed" else 120
+    return run([*HDL, "vvp", str(sim), *options], ROOT / BUILD / f"{label}.log", timeout=timeout)
 
 
 def stream_sweep(sim, label, incumbent=False, vcd=None):
@@ -125,6 +129,37 @@ def spi_sweep(sim, label):
         if "SPI STREAM PASS" not in output:
             raise RuntimeError(f"Missing continuous SPI pass for {label} mode {mode}")
         print(label, output.splitlines()[0], flush=True)
+
+
+def protocol_sweep(sim, label):
+    output = simulate(sim, label)
+    if "PASS 16 phases" not in output:
+        raise RuntimeError(f"Missing collision pass for {label}")
+    print(label, output.splitlines()[0], flush=True)
+    spi_sweep(sim, label)
+    uart_sweep(sim, label)
+    onewire_sweep(sim, label)
+    i2c_sweep(sim, label)
+
+
+def replay(netlist, model_dir, sram_model):
+    payload = netlist.read_bytes()
+    match = re.search(rb"(?m)^module\s+(tt_um_js_protocol_emulator(?:_resident_pin_rules)?)\s*\(", payload)
+    if not match:
+        raise RuntimeError(f"No resident top module found in {netlist}")
+    local_netlist = BUILD / "netlist.v"
+    (ROOT / local_netlist).write_bytes(payload)
+    print(f"Netlist SHA-256 {sha256(payload).hexdigest()}", flush=True)
+
+    model_stage = BUILD / "cells"
+    (ROOT / model_stage).mkdir(exist_ok=True)
+    for name in ("sg13cmos5l_stdcell.v", "sg13cmos5l_udp.v"):
+        shutil.copyfile(model_dir / name, ROOT / model_stage / name)
+    cells = functional_cell_models(model_stage, BUILD, strip_specify=True)
+    define = f"-DRESIDENT_TOP={match[1].decode('ascii')}"
+    sim = compile_bench("routed", [define, "-DFUNCTIONAL", local_netlist, *cells, *sram_model])
+    protocol_sweep(sim, "routed")
+    stream_sweep(sim, "routed")
 
 
 def prepare_libraries(pdk):
@@ -238,13 +273,29 @@ def switching(path):
 
 
 def main():
+    global BUILD, HDL
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdk-libs", type=Path, help="CMOS5L libs.ref path for mapping and gate tests")
+    parser.add_argument("--netlist", type=Path, help="replay the suite on a mapped or routed resident netlist")
+    parser.add_argument("--cell-models", type=Path, help="CMOS5L standard-cell Verilog directory for replay")
+    parser.add_argument("--native", action="store_true", help="use HDL tools on PATH")
     args = parser.parse_args()
+    if args.cell_models and not args.netlist:
+        parser.error("--cell-models requires --netlist")
+    if args.netlist and bool(args.pdk_libs) == bool(args.cell_models):
+        parser.error("use --netlist with either --pdk-libs or --cell-models")
+    if args.native:
+        HDL = []
+    if args.netlist:
+        BUILD /= "replay"
     (ROOT / BUILD).mkdir(parents=True, exist_ok=True)
     models = BUILD / "models"
     fetch(ROOT / models)
     sram_model = [models / name for name in MODELS]
+    if args.netlist:
+        cell_path = args.cell_models or args.pdk_libs / "sg13cmos5l_stdcell/verilog"
+        replay(args.netlist.resolve(), cell_path.resolve(), sram_model)
+        return
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
     top = BUILD / "top-reactive.v"
     (ROOT / top).write_text((ROOT / WRAPPER).read_text()
@@ -259,15 +310,8 @@ def main():
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
     for label, sources in (("portable", prototype), ("sram", [*prototype_sram, "-DFUNCTIONAL", *sram_model])):
         sim = compile_bench(label, sources)
-        output = simulate(sim, label)
-        if "PASS 16 phases" not in output:
-            raise RuntimeError(f"Missing collision pass for {label}")
-        print(label, output.splitlines()[0], flush=True)
+        protocol_sweep(sim, label)
         stream_sweep(sim, label)
-        spi_sweep(sim, label)
-        uart_sweep(sim, label)
-        onewire_sweep(sim, label)
-        i2c_sweep(sim, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 
@@ -278,14 +322,7 @@ def main():
             sim = compile_bench(label, [netlist, "-DFUNCTIONAL", *models, *sram_model])
             is_incumbent = label == "incumbent-gates"
             if not is_incumbent:
-                output = simulate(sim, label)
-                if "PASS 16 phases" not in output:
-                    raise RuntimeError("Missing mapped collision pass")
-                print(label, output.splitlines()[0], flush=True)
-                spi_sweep(sim, label)
-                uart_sweep(sim, label)
-                onewire_sweep(sim, label)
-                i2c_sweep(sim, label)
+                protocol_sweep(sim, label)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)

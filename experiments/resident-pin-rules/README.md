@@ -97,4 +97,14 @@ python3 experiments/resident-pin-rules/run.py
 python3 experiments/resident-pin-rules/run.py --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
 ```
 
+Use the submission artifact's Verilog and its PDK revision to replay the same pin tests on a routed build.
+
+```sh
+python3 experiments/resident-pin-rules/run.py \
+  --netlist tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
+  --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+```
+
+For replay, `--cell-models` can point directly to the standard-cell Verilog directory. Use `--native` when the HDL tools are on PATH.
+
 The runner uses the two pinned SRAM functional models from protocol CI, and writes logs, mapped netlists and waveform traces under `build/resident-pin-rules/`.

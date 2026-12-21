@@ -1,5 +1,8 @@
 `timescale 1ps/1ps
 `default_nettype none
+`ifndef RESIDENT_TOP
+`define RESIDENT_TOP tt_um_js_protocol_emulator
+`endif
 
 module tb_rules;
     localparam integer TICK = 16666, BITS = 128;
@@ -31,7 +34,7 @@ module tb_rules;
         if (i2c_ack_high && sda !== 0)
             $fatal(1, "I2C target released ACK while SCL was high");
 
-    tt_um_js_protocol_emulator dut (
+    `RESIDENT_TOP dut (
         .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
         .uio_in(input_pads), .uio_out(out), .uio_oe(oe)
     );
