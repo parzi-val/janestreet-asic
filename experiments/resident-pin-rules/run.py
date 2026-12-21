@@ -17,6 +17,7 @@ from fetch_sram_models import MODELS, fetch
 from run import TOP, WRAPPER, functional_cell_models, run
 from spi_program import host_writes
 from uart_program import CLOCK_HZ, host_writes as uart_writes
+from uart_tx_program import host_writes as uart_tx_writes
 from onewire_program import host_writes as onewire_writes
 from i2c_program import host_writes as i2c_writes
 
@@ -79,6 +80,19 @@ def uart_sweep(sim, label):
             if "UART PASS" not in output:
                 raise RuntimeError(f"Missing UART pass for {name}")
             print(label, output.splitlines()[-2], flush=True)
+
+
+def uart_tx_sweep(sim, label):
+    for baud in (115_200, 9600):
+        program = BUILD / f"uart-tx-{baud}.txt"
+        writes = uart_tx_writes(bytes.fromhex("4200a5ff"), baud)
+        (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n" for addr, data in writes))
+        name = f"{label}-uart-tx-{baud}"
+        output = simulate(sim, name, f"+uart_program={program}", "+uart_tx_test",
+                          f"+uart_bit_clocks={round(CLOCK_HZ / baud)}")
+        if "UART TX PASS" not in output:
+            raise RuntimeError(f"Missing UART TX pass for {name}")
+        print(label, output.splitlines()[-2], flush=True)
 
 
 def i2c_sweep(sim, label):
@@ -266,6 +280,7 @@ def main():
         stream_sweep(sim, label)
         spi_sweep(sim, label)
         uart_sweep(sim, label)
+        uart_tx_sweep(sim, label)
         onewire_sweep(sim, label)
         i2c_sweep(sim, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
@@ -284,6 +299,7 @@ def main():
                 print(label, output.splitlines()[0], flush=True)
                 spi_sweep(sim, label)
                 uart_sweep(sim, label)
+                uart_tx_sweep(sim, label)
                 onewire_sweep(sim, label)
                 i2c_sweep(sim, label)
             trace = BUILD / f"{label}.vcd"

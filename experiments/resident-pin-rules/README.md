@@ -15,7 +15,7 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 | 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, and open-drain rule output in bit 10. |
 | 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
-| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, and bit 10 enables framed receive. |
+| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, bit 10 enables framed receive, and bit 11 enables framed transmit. Select one framing mode per lane. |
 | 6 | Write one TX byte. Read TX and RX counts in bits 2–0 and 5–3, followed by TX overflow, TX underrun, and RX overflow in bits 6–8. |
 | 7 | Read and pop one received byte. An empty read returns zero. |
 | 8–15 | While stopped, write a resident rule. The lowest matching row wins. |
@@ -33,6 +33,8 @@ Timer reloads use the current prescaler phase. The first tick after a reload can
 Setting bit 31 of a resident rule selects serial actions. Action bits 5 and 6 then request capture and emit, respectively. Capture samples the configured data input and advances the bit index. Emit updates the output from the next indexed TX bit. The eighth capture queues a received byte and consumes one TX byte. A deselection releases output drive and discards partial-byte state. STOP also clears both four-byte FIFOs and their fault flags. Without a queued TX byte the output sends ones and a capture raises underrun. An overflow preserves the already queued bytes.
 
 Framed receive releases the output and suppresses TX activity. While its timer runs, the lane follows timeouts and ignores input edges. It buffers the eight captured bits and queues the byte only if the data input is high at the next timeout.
+
+Framed transmit advances one symbol on each timeout. A loaded rule reloads the timer at the desired bit period. The lane holds the output high between frames and consumes a queued byte when it begins the stop bit. Hold the qualifier active throughout transmission.
 
 ## Results
 
@@ -77,12 +79,13 @@ Load one register program while the lane is stopped. These examples use lane 0 a
 | Demo | Pins and scope | Checks passed with both memory models |
 |---|---|---|
 | `uart_program.py` | GPIO0 receives 8N1. Hold the GPIO7 qualifier high. | 9600 and 115200 baud, back-to-back frames, invalid stop bit rejection, and released RX output. |
+| `uart_tx_program.py` | GPIO4 transmits 8N1 on lane 1. Hold GPIO7 high, load the program, and write `1` to `0x10` to start. Queue bytes at `0x16` as space becomes available. | 9600 and 115200 baud, four preloaded frames, idle high, and a fifth byte queued while running. |
 | `i2c_program.py` | GPIO0 is SCL. GPIO1 is open-drain SDA and needs a pull-up. The one-shot demo ACKs any address and sends one programmed byte. | 100 and 400 kHz clock settings, ACK held during SCL high, and SDA released for the controller’s NAK. |
 | `onewire_program.py` | GPIO0 is open-drain DQ and needs a pull-up. The demo responds to reset with a presence pulse. | Four resets with a resolved bus, resetting successfully again after the chip’s own presence edges. |
 
-The SRAM-backed design also passed all three demos, all four SPI modes, the collision test, and the 20 Mb/s pulse benchmark in zero-delay simulation of the IHP-mapped netlist. The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
+The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
 
-With the same Yosys 0.72 and CMOS5L libraries, the estimated area of the cells and one SRAM rose from 0.117460 mm² at `880f411` to 0.118204 mm², an increase of 0.63%. The revised design is verified through synthesis and functional simulation. Its post-route timing and Tiny Tapeout precheck are pending.
+The UART transmit tests passed on the IHP-mapped netlist in zero-delay simulation. The collision test, all four SPI modes, and the 20 Mb/s pulse benchmark also passed. The estimate including one SRAM is 0.119609 mm², about 1.2% above the parent design at `22f76b4`. Place-and-route and Tiny Tapeout precheck are pending for this revision.
 
 ## Routed build
 
