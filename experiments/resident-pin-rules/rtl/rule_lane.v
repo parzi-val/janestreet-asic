@@ -19,22 +19,27 @@ module rule_lane #(
     reg [7:0] valid;
     reg [2:0] input_pin;
     reg [1:0] output_pin;
-    reg open_drain;
+    reg open_drain, paired;
+    reg [2:0] secondary_pin;
     reg [4:0] initial_state, state;
     reg [7:0] initial_timer, timer;
     reg [15:0] prescaler, prescale_count;
     reg [1:0] drive;
-    reg previous;
+    reg previous, secondary_previous, cold_sample;
     reg [15:0] retired, dropped;
 
     wire pin_level = gpio_in[input_pin];
+    wire secondary_level = gpio_in[secondary_pin];
     wire serial_enabled, serial_selected, serial_bit, framed_rx;
     // In framed receive the start edge arms the timer. Bit transitions during
     // the frame must leave the sampling schedule alone.
     wire edge_seen = pin_level != previous && !(serial_enabled && framed_rx && timer != 0);
+    // The primary pin qualifies transitions on the second pin in paired mode.
+    wire secondary_edge = paired && pin_level && secondary_level != secondary_previous;
     wire tick = prescale_count == 0;
-    wire timeout = timer == 1 && tick;
+    wire timeout = !paired && timer == 1 && tick;
     wire [1:0] event_code = edge_seen ? (pin_level ? 2'd1 : 2'd2) :
+                            secondary_edge ? (secondary_level ? 2'd0 : 2'd3) :
                             timeout ? 2'd3 : 2'd0;
     wire [6:0] key = {event_code, state};
     wire stop = host_wr && host_addr == 0 && host_wdata[1];
@@ -64,10 +69,13 @@ module rule_lane #(
         end
     end
 
-    wire event_seen = event_code != 0 && (!serial_enabled || serial_selected);
+    wire event_seen = (event_code != 0 || secondary_edge) && (!serial_enabled || serial_selected);
     wire commit = cold_pending ? cold_done : event_seen && resident_hit;
     wire [15:0] action = cold_pending ? cold_action : resident_action;
     wire serial_action = !cold_pending && resident_serial;
+    // Sample at event dispatch so SRAM arbitration cannot change the branch decision.
+    wire sampled_secondary = cold_pending ? cold_sample : secondary_level;
+    wire take_other_state = paired && action[14] && sampled_secondary != action[13];
     rule_serial serial (
         .clk(clk), .rst_n(rst_n), .running(running), .stop(stop),
         .write_config(host_wr && host_addr == 5 && !running),
@@ -82,7 +90,7 @@ module rule_lane #(
     always @* begin
         case (host_addr)
             1: host_rdata = {24'b0, state, pin_enabled, cold_pending, running};
-            2: host_rdata = {21'b0, open_drain, initial_state, output_pin, input_pin};
+            2: host_rdata = {17'b0, secondary_pin, paired, open_drain, initial_state, output_pin, input_pin};
             3: host_rdata = {8'b0, prescaler, initial_timer};
             4: host_rdata = {dropped, retired};
             5: host_rdata = serial_config;
@@ -104,11 +112,15 @@ module rule_lane #(
             input_pin <= 0;
             output_pin <= 0;
             open_drain <= 0;
+            paired <= 0;
+            secondary_pin <= 0;
             initial_state <= 0;
             initial_timer <= 0;
             prescaler <= 0;
             prescale_count <= 0;
             previous <= 0;
+            secondary_previous <= 0;
+            cold_sample <= 0;
             running <= 0;
             cold_pending <= 0;
             cold_key <= 0;
@@ -119,9 +131,10 @@ module rule_lane #(
             dropped <= 0;
         end else begin
             previous <= pin_level;
+            secondary_previous <= secondary_level;
             if (!running && host_wr) begin
                 if (host_addr == 2)
-                    {open_drain, initial_state, output_pin, input_pin} <= host_wdata[10:0];
+                    {secondary_pin, paired, open_drain, initial_state, output_pin, input_pin} <= host_wdata[14:0];
                 if (host_addr == 3)
                     {prescaler, initial_timer} <= host_wdata[23:0];
                 if (program_rule)
@@ -151,16 +164,17 @@ module rule_lane #(
 
                 if (commit) begin
                     cold_pending <= 0;
-                    state <= action[4:0];
+                    state <= take_other_state ? action[12:8] : action[4:0];
                     if (!serial_action && action[6:5] != 0)
                         drive <= open_drain && action[6:5] == 2'd3 ? 2'd1 : action[6:5];
-                    if (!action[15])
+                    if (!paired && !action[15])
                         timer <= action[14:7];
                     if (retired != 16'hffff)
                         retired <= retired + 1'b1;
                 end else if (!cold_pending && event_seen) begin
                     cold_pending <= 1;
                     cold_key <= key;
+                    cold_sample <= secondary_level;
                 end
             end
         end

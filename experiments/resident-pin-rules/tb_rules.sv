@@ -546,7 +546,7 @@ module tb_rules;
     endtask
 
     // -------------------------------------------------------------------------
-    // I²C target: always-ACK, single data byte, edge-driven (no timer)
+    // I²C target: address match, open-drain response and repeated START
     // Lane 0: input=SCL (GPIO0), output=SDA (GPIO1)
     // -------------------------------------------------------------------------
     integer i2c_high_clocks = 300, i2c_low_clocks = 300;
@@ -569,83 +569,109 @@ module tb_rules;
         $fclose(file_id);
     endtask
 
+    task automatic i2c_start;
+        gpio[1] = 1;
+        #(i2c_low_clocks * TICK);
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        gpio[1] = 0;
+        #(i2c_high_clocks * TICK);
+        gpio[0] = 0;
+    endtask
+
+    task automatic i2c_stop;
+        gpio[1] = 0;
+        #(i2c_low_clocks * TICK);
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        gpio[1] = 1;
+        #(i2c_high_clocks * TICK);
+    endtask
+
+    task automatic i2c_address(input [7:0] address_byte, input bit ack);
+        for (integer b = 7; b >= 0; b--) begin
+            gpio[1] = address_byte[b];
+            #(i2c_low_clocks * TICK);
+            gpio[0] = 1;
+            #(i2c_high_clocks * TICK);
+            gpio[0] = 0;
+        end
+
+        gpio[1] = 1;
+        #(i2c_low_clocks * TICK);
+        if (sda !== !ack || oe[1] !== ack)
+            $fatal(1, "I2C ACK before SCL rose for %02h: expected %b, got SDA=%b OE=%b",
+                   address_byte, ack, sda, oe[1]);
+        i2c_ack_high = ack;
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        if (sda !== !ack || oe[1] !== ack)
+            $fatal(1, "I2C ACK level changed while SCL was high for %02h", address_byte);
+        i2c_ack_high = 0;
+        gpio[0] = 0;
+    endtask
+
+    task automatic i2c_read_byte(input [7:0] expected, input bit ack);
+        reg [7:0] received;
+        gpio[1] = 1;
+        for (integer b = 7; b >= 0; b--) begin
+            #(i2c_low_clocks * TICK);
+            gpio[0] = 1;
+            received[b] = sda;
+            #(i2c_high_clocks * TICK);
+            if (sda !== received[b])
+                $fatal(1, "I2C data bit %0d changed while SCL was high", b);
+            gpio[0] = 0;
+        end
+        if (received !== expected)
+            $fatal(1, "I2C data mismatch: got %02h expected %02h", received, expected);
+
+        gpio[1] = !ack;
+        #(i2c_low_clocks * TICK);
+        if (sda !== !ack || oe[1] !== 0)
+            $fatal(1, "I2C target drove SDA in the controller ACK/NAK slot");
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        gpio[0] = 0;
+    endtask
+
     task automatic i2c_read;
-        reg [7:0] rcv_byte;
-        integer expected_byte;
+        integer expected_byte, target_address;
         if ($value$plusargs("i2c_high_clocks=%d", i2c_high_clocks) && i2c_high_clocks < 1)
             $fatal(1, "I2C high period must be positive");
         if ($value$plusargs("i2c_low_clocks=%d", i2c_low_clocks) && i2c_low_clocks < 1)
             $fatal(1, "I2C low period must be positive");
+        if (!$value$plusargs("i2c_byte=%h", expected_byte))
+            expected_byte = 8'h28;
+        if (!$value$plusargs("i2c_address=%h", target_address))
+            target_address = 7'h42;
+
+        gpio[1:0] = 2'b11;
         use_i2c_bus = 1;
-        // Idle: SCL=1, SDA=1
-        gpio[0] = 1; gpio[1] = 1;
         load_i2c_rules();
         write_reg(8'h00, 1);
         repeat (4) @(negedge clk);
 
-        // START: SDA falls while SCL high
-        gpio[1] = 0;
-        #(i2c_high_clocks * TICK);
-        gpio[0] = 0;
-        #(i2c_low_clocks * TICK);
+        i2c_start();
+        i2c_address({target_address[6:0] ^ 7'h01, 1'b1}, 0);
+        i2c_start();
+        i2c_address({target_address[6:0], 1'b0}, 0);
+        i2c_start();
+        i2c_address({target_address[6:0], 1'b1}, 1);
+        i2c_read_byte(expected_byte[7:0], 1);
+        i2c_read_byte(expected_byte[7:0], 0);
+        i2c_stop();
+        expect_reg(8'h01, 1);
 
-        // Send 8 address byte clocks (content irrelevant — target always ACKs)
-        for (integer i = 0; i < 8; i++) begin
-            gpio[1] = 1;
-            gpio[0] = 1;
-            #(i2c_high_clocks * TICK);
-            gpio[0] = 0;
-            #(i2c_low_clocks * TICK);
-        end
-
-        // ACK slot: master releases SDA, target must drive it LOW
-        gpio[1] = 1;
-        if (sda !== 0 || oe[1] !== 1)
-            $fatal(1, "I2C target did not assert ACK before SCL rose");
-        i2c_ack_high = 1;
-        gpio[0] = 1;
-        #(i2c_high_clocks * TICK);
-        if (sda !== 0 || oe[1] !== 1)
-            $fatal(1, "I2C target released ACK while SCL was high");
-        i2c_ack_high = 0;
-        gpio[0] = 0;
-        #(i2c_low_clocks * TICK);
-
-        // Data byte: 8 SCL clocks, sample SDA on each SCL rise
-        rcv_byte = 0;
-        for (integer b = 7; b >= 0; b--) begin
-            gpio[1] = 1;   // master releases SDA for reading
-            gpio[0] = 1;
-            rcv_byte[b] = sda;
-            #(i2c_high_clocks * TICK);
-            if (sda !== rcv_byte[b])
-                $fatal(1, "I2C data bit %0d changed while SCL was high", b);
-            gpio[0] = 0;
-            #(i2c_low_clocks * TICK);
-        end
-
-        // NAK: master holds SDA high for 1 clock, then STOP
-        gpio[1] = 1;
-        if (sda !== 1 || oe[1] !== 0)
-            $fatal(1, "I2C target drove SDA in controller ACK/NAK slot");
-        gpio[0] = 1;
-        #(i2c_high_clocks * TICK);
-        gpio[0] = 0;
-        gpio[1] = 0;
-        #(i2c_low_clocks * TICK);
-        gpio[0] = 1;
-        #(i2c_high_clocks * TICK);
-        gpio[1] = 1;
-
-        repeat (4) @(negedge clk);
-        expect_reg(8'h01, 32'h91);  // Terminal state 18, lane running and SDA released.
+        i2c_start();
+        i2c_address({target_address[6:0], 1'b1}, 1);
+        i2c_read_byte(expected_byte[7:0], 0);
+        i2c_stop();
+        expect_reg(8'h01, 1);
         write_reg(8'h00, 2);
 
-        if (!$value$plusargs("i2c_byte=%h", expected_byte))
-            expected_byte = 8'h28;
-        if (rcv_byte !== expected_byte[7:0])
-            $fatal(1, "I2C data mismatch: got 0x%02h expected 0x%02h", rcv_byte, expected_byte[7:0]);
-        $display("I2C PASS data=0x%02h clocks high=%0d low=%0d", rcv_byte, i2c_high_clocks, i2c_low_clocks);
+        $display("I2C PASS address=0x%02h data=0x%02h clocks high=%0d low=%0d",
+                 target_address[6:0], expected_byte[7:0], i2c_high_clocks, i2c_low_clocks);
     endtask
 
     integer half, spi_mode, spi_half_ps;
