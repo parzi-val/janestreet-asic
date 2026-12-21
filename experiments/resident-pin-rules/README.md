@@ -102,6 +102,14 @@ For the second demo, GPIO0 is SCL, GPIO1 is SDA, and GPIO4 transmits the queued 
 
 The full pin suite, including both concurrent demos at both rates, passed with the portable memory, SRAM model, and IHP-mapped netlist. The Yosys and ABC estimate is 0.121127 mm² of standard cells and one SRAM. [Integrated layout and replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/50744031365)
 
+## Integrated layout
+
+The 8×4 SRAM layout at `479d98e` met timing at 60 MHz and passed all ten Tiny Tapeout prechecks. Extracted worst setup and hold slack were +6.658 ns and +0.123 ns. Standard cells and SRAM occupy 0.1651 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 85 maximum-fanout, three maximum-capacitance, and two maximum-slew violations. [Integrated Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50744031365)
+
+The packaged netlist passed all pin tests in zero-delay simulation. UART echo passed at 9600 and 115200 baud. The paired demo passed with 100 and 400 kHz I²C during UART transmission at 115200 baud. The exact netlist also passed all four SPI modes, the 4.29 MHz continuous SPI tests, 1-Wire, and the 20 Mb/s pulse benchmark. Its SHA-256 is `168d06b2af51d2e415a9c55073a6cd8071a8d7d2ba21a7b51f2ebb889310231a`.
+
+At the same 60 MHz target, the reactive edge-recovery USB build occupies 0.2565 mm² of standard cells and SRAM, with +2.258 ns worst setup slack. The integrated resident design uses about 36% less cell and SRAM area. Its concurrent tests cover UART echo and addressed I²C during UART transmit. The reactive build's USB test covers low-speed IN tokens and NAK replies. [Reactive USB verification](https://github.com/parzi-val/janestreet-asic/blob/experiment/edge-recovery-usb/experiments/edge-recovery-usb/README.md)
+
 ## Parent layout
 
 The 8×4 SRAM layout at `777872e` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +6.663 ns and +0.108 ns. Standard cells and SRAM occupy 0.1608 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 83 maximum-fanout, seven maximum-capacitance, and one maximum-slew violation. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50336683871)
