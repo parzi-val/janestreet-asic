@@ -83,13 +83,14 @@ def uart_sweep(sim, label):
 
 def i2c_sweep(sim, label):
     for high, low in ((300, 300), (71, 79)):
-        for data_byte in (0x28, 0xA7):
+        for address, data_byte in ((0x42, 0x28), (0x71, 0xA7)):
             program = BUILD / f"i2c-{data_byte:02x}.txt"
             (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
-                                                for addr, data in i2c_writes(data_byte)))
+                                                for addr, data in i2c_writes(data_byte, address)))
             name = f"{label}-i2c-{high}-{low}-{data_byte:02x}"
             output = simulate(sim, name, f"+i2c_program={program}",
                               f"+i2c_byte={data_byte:02x}", "+i2c_test",
+                              f"+i2c_address={address:02x}",
                               f"+i2c_high_clocks={high}", f"+i2c_low_clocks={low}")
             if "I2C PASS" not in output:
                 raise RuntimeError(f"Missing I2C pass for {name}")

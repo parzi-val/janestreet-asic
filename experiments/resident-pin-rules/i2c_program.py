@@ -1,117 +1,83 @@
 #!/usr/bin/env python3
-"""Emit host register writes for a single-byte I²C target read on GPIO 0/1.
+"""Program a 7-bit I²C read target on lane 0.
 
-One lane (Lane 0) watches SCL (GPIO 0) and drives SDA (GPIO 1).
-No timer needed — the protocol is entirely edge-driven.
-
-State machine:
-  0–7:  receive address byte (8 SCL rising edges advance state; falls are no-ops)
-  8:    ACK slot — fall drives SDA low and rise advances state with SDA held low
-  9–16: transmit data byte — fall drives SDA per data bit; rise advances state
-  17:   master ACK/NAK — fall releases SDA; rise is terminal (state 18)
-
-All 8 resident rule slots hold the data-byte fall handlers (states 9–16).
-Everything else goes to SRAM.
+GPIO0 is SCL and GPIO1 is open-drain SDA. START and STOP rearm address
+matching. Each acknowledged byte returns the configured data.
 """
 
 import argparse
 
-FALL, RISE = 2, 1
-LOW, RELEASE = 2, 1   # drive values: 2=LOW (oe=1,out=0), 1=RELEASE (oe=0)
+STOP, RISE, FALL, START = range(4)
+KEEP, RELEASE, LOW = range(3)
+IDLE = 0
+FIRST_ADDRESS = 1
+ADDRESS_ACK_LOW, ADDRESS_ACK_HIGH = 9, 10
+FIRST_DATA = 11
+CONTROLLER_ACK_LOW, CONTROLLER_ACK_HIGH = 19, 20
 
 
-def rule_word(serial_flag, timer_continue, timer_reload, serial_op, next_state,
-              valid, mask, event_code, state):
-    action = ((timer_continue & 1) << 15) | ((timer_reload & 0xFF) << 7) | \
-             ((serial_op & 3) << 5) | (next_state & 0x1F)
-    return ((serial_flag & 1) << 31) | ((action & 0xFFFF) << 15) | \
-           ((valid & 1) << 14) | ((mask & 0x7F) << 7) | \
-           ((event_code & 3) << 5) | (state & 0x1F)
+def action(next_state, drive=KEEP, *, expected=None, mismatch=IDLE):
+    word = drive << 5 | next_state
+    if expected is not None:
+        word |= (1 << 14) | (expected << 13) | (mismatch << 8)
+    return word
 
 
-def sram_action(timer_continue, timer_reload, serial_op, next_state):
-    return (((timer_continue & 1) << 15) | ((timer_reload & 0xFF) << 7) |
-            ((serial_op & 3) << 5) | (next_state & 0x1F))
+def host_writes(data_byte=0x28, address=0x42):
+    if not 0x08 <= address <= 0x77:
+        raise ValueError("target address must be a non-reserved 7-bit address")
+    if not 0 <= data_byte <= 0xFF:
+        raise ValueError("read value must be one byte")
 
+    # Enable paired inputs and open-drain output. SCL is the primary input
+    # and SDA is both the secondary input and the selected output.
+    writes = [(0x02, (1 << 12) | (1 << 11) | (1 << 10) | (1 << 3)),
+              (0x03, 0), (0x05, 0)]
 
-def sram_addr(lane, event_code, state):
-    return ((lane & 1) << 7) | ((event_code & 3) << 5) | (state & 0x1F)
+    # START and STOP match every state. Keeping them resident avoids SRAM
+    # arbitration for restarts, even after another address or a rejected write.
+    resident = [(START, 0, 0x60, action(FIRST_ADDRESS, RELEASE)),
+                (STOP, 0, 0x60, action(IDLE, RELEASE))]
+    cold = {(event, state): action(state) for event in (RISE, FALL)
+            for state in range(CONTROLLER_ACK_HIGH + 1)}
 
+    frame_address = (address << 1) | 1
+    for index in range(8):
+        state = FIRST_ADDRESS + index
+        bit = (frame_address >> (7 - index)) & 1
+        cold[RISE, state] = action(state + 1, expected=bit)
 
-def host_writes(data_byte=0x28):
-    """Return (address, value) pairs that program an I²C target on Lane 0.
+    cold[FALL, ADDRESS_ACK_LOW] = action(ADDRESS_ACK_HIGH, LOW)
+    cold[RISE, ADDRESS_ACK_HIGH] = action(FIRST_DATA)
+    for index in range(8):
+        state = FIRST_DATA + index
+        bit = (data_byte >> (7 - index)) & 1
+        drive = action(state, RELEASE if bit else LOW)
+        cold[RISE, state] = action(state + 1)
+        if len(resident) < 8:
+            resident.append((FALL, state, 0x7F, drive))
+        else:
+            cold[FALL, state] = drive
 
-    data_byte: the byte the target will send on a read transaction (default 0x28 = 40 decimal).
-    GPIO 0 = SCL (input), GPIO 1 = SDA (driven by this lane on output).
-    """
-    writes = []
+    cold[FALL, CONTROLLER_ACK_LOW] = action(CONTROLLER_ACK_HIGH, RELEASE)
+    cold[RISE, CONTROLLER_ACK_HIGH] = action(FIRST_DATA, expected=0)
 
-    # GPIO0 SCL input, GPIO1 SDA output in open-drain mode.
-    writes.append((0x02, (1 << 10) | (1 << 3)))
-    writes.append((0x03, 0))                            # prescaler=0, initial_timer=0
-    # serial_enabled=0 (no event gating or serial capture/emit needed)
-    writes.append((0x05, 0))
-
-    # Resident rules 0–7: data byte transmission on SCL falling edges (states 9–16)
-    for slot, bit_idx in enumerate(range(7, -1, -1)):  # MSB first (bit 7 → bit 0)
-        state = 9 + slot
-        drive_op = LOW if not (data_byte >> bit_idx & 1) else RELEASE
-        rule = rule_word(
-            serial_flag=0, timer_continue=1, timer_reload=0,
-            serial_op=drive_op, next_state=state,   # stay in same state on fall
-            valid=1, mask=0x7F, event_code=FALL, state=state
-        )
-        writes.append((0x08 + slot, rule))
-
-    # SRAM entries
-    writes.append((0x20, 0))   # reset address pointer
-
-    # Address byte: 8 rising edges advance state 0→1→…→8
-    for s in range(8):
-        writes.append((0x20, sram_addr(0, RISE, s)))
-        writes.append((0x21, sram_action(1, 0, 0, s + 1)))
-
-    # Address byte: 8 falling edges are no-ops (stay in current state)
-    for s in range(8):
-        writes.append((0x20, sram_addr(0, FALL, s)))
-        writes.append((0x21, sram_action(1, 0, 0, s)))
-
-    # ACK: fall in state 8 → drive SDA LOW, stay 8 (wait for SCL rise)
-    writes.append((0x20, sram_addr(0, FALL, 8)))
-    writes.append((0x21, sram_action(1, 0, LOW, 8)))
-
-    # Hold ACK across the high phase. The next falling edge sets data bit 7.
-    writes.append((0x20, sram_addr(0, RISE, 8)))
-    writes.append((0x21, sram_action(1, 0, 0, 9)))
-
-    # Data byte: 8 rising edges advance state 9→10→…→17 (master sampling)
-    for s in range(9, 17):
-        writes.append((0x20, sram_addr(0, RISE, s)))
-        writes.append((0x21, sram_action(1, 0, 0, s + 1)))
-
-    # Master ACK/NAK: fall in state 17 → release SDA (master drives), stay 17
-    writes.append((0x20, sram_addr(0, FALL, 17)))
-    writes.append((0x21, sram_action(1, 0, RELEASE, 17)))
-
-    # Master ACK/NAK: rise in state 17 → terminal (state 18)
-    writes.append((0x20, sram_addr(0, RISE, 17)))
-    writes.append((0x21, sram_action(1, 0, 0, 18)))
-
-    # The host rearms this one-shot program. Ignore STOP clocks in the meantime.
-    for event in (FALL, RISE):
-        writes.append((0x20, sram_addr(0, event, 18)))
-        writes.append((0x21, sram_action(1, 0, 0, 18)))
-
+    for slot, (event, state, mask, word) in enumerate(resident):
+        writes.append((0x08 + slot, (word << 15) | (1 << 14) | (mask << 7) | (event << 5) | state))
+    for (event, state), word in sorted(cold.items()):
+        writes.extend(((0x20, (event << 5) | state), (0x21, word)))
     return writes
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-byte", type=lambda x: int(x, 0), default=0x28,
-                        help="byte the target transmits on read (default 0x28)")
+    parser.add_argument("--data-byte", type=lambda x: int(x, 0), default=0x28)
+    parser.add_argument("--address", type=lambda x: int(x, 0), default=0x42)
     args = parser.parse_args()
-    byte = args.data_byte & 0xFF
-    bits = " ".join(str((byte >> i) & 1) for i in range(7, -1, -1))
-    print(f"# I2C target data_byte=0x{byte:02X} MSB-first: {bits}")
-    for address, value in host_writes(byte):
-        print(f"{address:02x} {value:08x}")
+    try:
+        writes = host_writes(args.data_byte, args.address)
+    except ValueError as error:
+        parser.error(str(error))
+    print(f"# I2C target 0x{args.address:02x}, read value 0x{args.data_byte:02x}")
+    for register, value in writes:
+        print(f"{register:02x} {value:08x}")

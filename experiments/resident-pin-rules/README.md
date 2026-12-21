@@ -12,7 +12,7 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 |---|---|
 | 0 | Write bit 0 to start a stopped lane and clear its counters. Write bit 1 to stop and release the output. |
 | 1 | Read running, SRAM pending, output enabled in bits 0–2 and state in bits 7–3. |
-| 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, and open-drain rule output in bit 10. |
+| 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, open-drain rule output in bit 10, paired inputs in bit 11, and the secondary pin in bits 14–12. |
 | 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
 | 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, and bit 10 enables framed receive. |
@@ -27,6 +27,8 @@ To load the SRAM, stop both lanes and write the address to `0x20`. Write each ac
 An action holds the next state in bits 4–0, the output operation in bits 6–5 (keep, release, low, high), and the timer reload in bits 14–7. When bit 15 is set, the timer continues its countdown. Otherwise it reloads from the action and a zero value disarms it.
 
 With open-drain rule output enabled, the output data stays low and rules change only whether it drives the pin. A high action releases the pin in this mode.
+
+Paired-input mode uses event codes 1 and 2 for primary pin edges. Codes 0 and 3 report secondary rising and falling edges while the primary pin is high. Primary edges take priority. Timer expiry is disabled. Set action bit 14 to select the next state according to the secondary level at the event. The expected level is in bit 13, and bits 12–8 hold the next state on a mismatch. The engine samples the level when it issues an SRAM request.
 
 Timer reloads use the current prescaler phase. The first tick after a reload can arrive in fewer than prescaler + 1 clocks.
 
@@ -77,12 +79,12 @@ Load one register program while the lane is stopped. These examples use lane 0 a
 | Demo | Pins and scope | Checks passed with both memory models |
 |---|---|---|
 | `uart_program.py` | GPIO0 receives 8N1. Hold the GPIO7 qualifier high. | 9600 and 115200 baud, back-to-back frames, invalid stop bit rejection, and released RX output. |
-| `i2c_program.py` | GPIO0 is SCL. GPIO1 is open-drain SDA and needs a pull-up. The one-shot demo ACKs any address and sends one programmed byte. | 100 and 400 kHz clock settings, ACK held during SCL high, and SDA released for the controller’s NAK. |
+| `i2c_program.py` | GPIO0 is SCL. GPIO1 is open-drain SDA and needs a pull-up. Load a 7-bit address and a read value. Each acknowledged byte returns that value. | 100 and 400 kHz clock settings, two programmed addresses, incorrect address and write requests rejected, repeated START, and two-byte reads. |
 | `onewire_program.py` | GPIO0 is open-drain DQ and needs a pull-up. The demo responds to reset with a presence pulse. | Four resets with a resolved bus, resetting successfully again after the chip’s own presence edges. |
 
-The SRAM-backed design also passed all three demos, all four SPI modes, the collision test, and the 20 Mb/s pulse benchmark in zero-delay simulation of the IHP-mapped netlist. The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
+The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
 
-With the same Yosys 0.72 and CMOS5L libraries, the estimated area of the cells and one SRAM rose from 0.117460 mm² at `880f411` to 0.118204 mm², an increase of 0.63%. The revised design is verified through synthesis and functional simulation. Its post-route timing and Tiny Tapeout precheck are pending.
+The paired-input revision passed the addressed I²C tests on the IHP-mapped netlist in zero-delay simulation. The collision test, all four SPI modes, and the 20 Mb/s pulse benchmark also passed. The estimate including one SRAM is 0.119648 mm², about 1.2% above the parent design at `22f76b4`. Place-and-route and Tiny Tapeout precheck are pending for this revision.
 
 ## Routed build
 
