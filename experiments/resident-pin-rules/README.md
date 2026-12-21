@@ -15,7 +15,7 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 | 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, open-drain rule output in bit 10, paired inputs in bit 11, and the secondary pin in bits 14–12. |
 | 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
-| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, and bit 10 enables framed receive. |
+| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, bit 10 enables framed receive, and bit 11 enables framed transmit. Select one framing mode per lane. |
 | 6 | Write one TX byte. Read TX and RX counts in bits 2–0 and 5–3, followed by TX overflow, TX underrun, and RX overflow in bits 6–8. |
 | 7 | Read and pop one received byte. An empty read returns zero. |
 | 8–15 | While stopped, write a resident rule. The lowest matching row wins. |
@@ -35,6 +35,8 @@ Timer reloads use the current prescaler phase. The first tick after a reload can
 Setting bit 31 of a resident rule selects serial actions. Action bits 5 and 6 then request capture and emit, respectively. Capture samples the configured data input and advances the bit index. Emit updates the output from the next indexed TX bit. The eighth capture queues a received byte and consumes one TX byte. A deselection releases output drive and discards partial-byte state. STOP also clears both four-byte FIFOs and their fault flags. Without a queued TX byte the output sends ones and a capture raises underrun. An overflow preserves the already queued bytes.
 
 Framed receive releases the output and suppresses TX activity. While its timer runs, the lane follows timeouts and ignores input edges. It buffers the eight captured bits and queues the byte only if the data input is high at the next timeout.
+
+Framed transmit advances one symbol on each timeout. A loaded rule reloads the timer at the desired bit period. The lane holds the output high between frames and consumes a queued byte when it begins the stop bit. Hold the qualifier active throughout transmission.
 
 ## Results
 
@@ -79,12 +81,12 @@ Load one register program while the lane is stopped. These examples use lane 0 a
 | Demo | Pins and scope | Checks passed with both memory models |
 |---|---|---|
 | `uart_program.py` | GPIO0 receives 8N1. Hold the GPIO7 qualifier high. | 9600 and 115200 baud, back-to-back frames, invalid stop bit rejection, and released RX output. |
+| `uart_tx_program.py` | GPIO4 transmits 8N1 on lane 1. Hold GPIO7 high, load the program, and write `1` to `0x10` to start. Queue bytes at `0x16` as space becomes available. | 9600 and 115200 baud, four preloaded frames, idle high, and a fifth byte queued while running. |
 | `i2c_program.py` | GPIO0 is SCL. GPIO1 is open-drain SDA and needs a pull-up. Load a 7-bit address and a read value. Each acknowledged byte returns that value. | 100 and 400 kHz clock settings, two programmed addresses, incorrect address and write requests rejected, repeated START, and two-byte reads. |
 | `onewire_program.py` | GPIO0 is open-drain DQ and needs a pull-up. The demo responds to reset with a presence pulse. | Four resets with a resolved bus, resetting successfully again after the chip’s own presence edges. |
 
 The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
 
-The separate addressed I²C experiment passed the mapped-netlist tests and was estimated at 0.119648 mm² including one SRAM. [Addressed I²C experiment](https://github.com/parzi-val/janestreet-asic/tree/experiment/resident-i2c-addressed)
 
 ## Routed build
 

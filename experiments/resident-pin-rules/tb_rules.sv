@@ -478,6 +478,45 @@ module tb_rules;
         $display("UART PASS byte=%02h clocks_per_bit=%0d bad stop rejected", test_byte, uart_bit_clocks);
     endtask
 
+    task automatic expect_uart_tx_byte(input [7:0] expected);
+        reg [7:0] actual;
+        @(negedge out[4]);
+        #(uart_bit_clocks * TICK / 2);
+        if (oe[4] !== 1 || out[4] !== 0)
+            $fatal(1, "UART TX did not hold the start bit low");
+        for (integer bit_index = 0; bit_index < 8; bit_index++) begin
+            #(uart_bit_clocks * TICK);
+            if (oe[4] !== 1) $fatal(1, "UART TX released the pin mid-frame");
+            actual[bit_index] = out[4];
+        end
+        #(uart_bit_clocks * TICK);
+        if (oe[4] !== 1 || out[4] !== 1 || actual !== expected)
+            $fatal(1, "UART TX byte or stop mismatch: got %02h expected %02h", actual, expected);
+    endtask
+
+    task automatic uart_transmit;
+        localparam logic [31:0] PRELOADED = 32'hffa50042;
+        if ($value$plusargs("uart_bit_clocks=%d", uart_bit_clocks) && uart_bit_clocks < 1)
+            $fatal(1, "UART bit period must be positive");
+        gpio[7] = 1;
+        load_uart_rules();
+        expect_reg(8'h16, 4);
+        write_reg(8'h10, 1);
+        wait (oe[4] === 1 && out[4] === 1);
+        for (integer index = 0; index < 4; index++)
+            expect_uart_tx_byte(PRELOADED[index*8+:8]);
+        expect_reg(8'h16, 0);
+        #(2 * uart_bit_clocks * TICK);
+        if (oe[4] !== 1 || out[4] !== 1)
+            $fatal(1, "UART TX pin did not remain high when idle");
+        write_reg(8'h16, 8'h96);
+        expect_uart_tx_byte(8'h96);
+        expect_reg(8'h16, 0);
+        write_reg(8'h10, 2);
+        if (oe[4] !== 0) $fatal(1, "UART TX pin did not release after STOP");
+        $display("UART TX PASS 5 bytes clocks_per_bit=%0d", uart_bit_clocks);
+    endtask
+
     // -------------------------------------------------------------------------
     // 1-Wire: reset + presence pulse timing, prescaler=255 (4.267 µs/tick)
     // -------------------------------------------------------------------------
@@ -696,6 +735,8 @@ module tb_rules;
                 spi_target(spi_mode, spi_half_ps);
         end else if ($test$plusargs("uart_test")) begin
             uart_receive();
+        end else if ($test$plusargs("uart_tx_test")) begin
+            uart_transmit();
         end else if ($test$plusargs("onewire_test")) begin
             onewire_presence();
         end else if ($test$plusargs("i2c_test")) begin
@@ -715,7 +756,7 @@ module tb_rules;
     end
 
     initial begin
-        #(240_000*TICK);    // 4 ms covers four 1-Wire resets or three frames at 9600 baud.
+        #(64'd390_000*TICK);    // 6.5 ms covers five UART frames at 9600 baud.
         $fatal(1, "Test timed out");
     end
 endmodule

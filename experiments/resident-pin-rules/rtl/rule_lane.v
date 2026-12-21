@@ -30,10 +30,10 @@ module rule_lane #(
 
     wire pin_level = gpio_in[input_pin];
     wire secondary_level = gpio_in[secondary_pin];
-    wire serial_enabled, serial_selected, serial_bit, framed_rx;
-    // In framed receive the start edge arms the timer. Bit transitions during
-    // the frame must leave the sampling schedule alone.
-    wire edge_seen = pin_level != previous && !(serial_enabled && framed_rx && timer != 0);
+    wire serial_enabled, serial_selected, serial_bit, framed_rx, framed_tx;
+    // Framed serial modes follow the timer while a frame is in progress.
+    wire framing = serial_enabled && (framed_rx || framed_tx) && timer != 0;
+    wire edge_seen = pin_level != previous && !framing;
     // The primary pin qualifies transitions on the second pin in paired mode.
     wire secondary_edge = paired && pin_level && secondary_level != secondary_previous;
     wire tick = prescale_count == 0;
@@ -82,7 +82,7 @@ module rule_lane #(
         .write_tx(host_wr && host_addr == 6), .read_rx(host_rd && host_addr == 7),
         .host_wdata(host_wdata), .gpio_in(gpio_in),
         .operation(commit && serial_action ? action[6:5] : 2'b0),
-        .timeout(timeout), .framed_rx(framed_rx),
+        .timeout(timeout), .framed_rx(framed_rx), .framed_tx(framed_tx),
         .enabled(serial_enabled), .selected(serial_selected), .tx_bit(serial_bit),
         .config_data(serial_config), .fifo_status(fifo_status), .rx_data(serial_rx)
     );
