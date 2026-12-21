@@ -82,11 +82,13 @@ Load one register program while the lane is stopped. These examples use lane 0 a
 
 The SRAM-backed design also passed all three demos, all four SPI modes, the collision test, and the 20 Mb/s pulse benchmark in zero-delay simulation of the IHP-mapped netlist. The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
 
-With the same Yosys 0.72 and CMOS5L libraries, the estimated area of the cells and one SRAM rose from 0.117460 mm² at `880f411` to 0.118204 mm², an increase of 0.63%. The revised design is verified through synthesis and functional simulation. Its post-route timing and Tiny Tapeout precheck are pending.
+With the same Yosys 0.72 and CMOS5L libraries, the estimated area of the cells and one SRAM rose from 0.117460 mm² at `880f411` to 0.118204 mm², an increase of 0.63%.
 
 ## Routed build
 
-The earlier 8×4 SRAM SPI layout passed all ten Tiny Tapeout prechecks at the 60 MHz target. Extracted worst setup and hold slack were +6.432 ns and +0.119 ns. The routed design uses 0.1529 mm² of standard cells and SRAM. LVS matched, the final power-grid report connected both rails, and routing and antenna violation counts were zero. STA reports 77 maximum-fanout violations. The exact submission netlist passed the collision, pulse-stream and SPI functional pin tests, including the four-mode continuous test at 4.29 MHz. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/49118539273)
+The 8×4 SRAM layout at `777872e` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +6.663 ns and +0.108 ns. Standard cells and SRAM occupy 0.1608 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 83 maximum-fanout, seven maximum-capacitance, and one maximum-slew violation. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50336683871)
+
+The packaged netlist passed the same zero-delay collision, pulse-stream, UART receive, single-byte I²C, 1-Wire and SPI tests. Continuous SPI passed at 4.29 MHz in all four modes. The Verilog artifact's SHA-256 is `259a2c30d427994d089c303ed4048939971551b4691294a5d48ac5ca05229192`.
 
 ## Reproduce
 
