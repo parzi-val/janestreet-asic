@@ -100,6 +100,8 @@ Load each register list and write `1` to lane start registers `0x00` and `0x10`.
 
 For the second demo, GPIO0 is SCL, GPIO1 is SDA, and GPIO4 transmits the queued UART bytes. Add pull-ups for I²C as required by the board. The controller can read the configured I²C value while UART is active. The tests check actual overlap at the pins. Echo relays five bytes at 9600 and 115200 baud. The I²C fixture reads two bytes at 100 and 400 kHz while the UART fixture receives four frames at 115200 baud.
 
+The full pin suite, including both concurrent demos at both rates, passed with the portable memory, SRAM model, and IHP-mapped netlist. The Yosys and ABC estimate is 0.121127 mm² of standard cells and one SRAM. [Integrated layout and replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/50744031365)
+
 ## Parent layout
 
 The 8×4 SRAM layout at `777872e` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +6.663 ns and +0.108 ns. Standard cells and SRAM occupy 0.1608 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 83 maximum-fanout, seven maximum-capacitance, and one maximum-slew violation. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50336683871)
