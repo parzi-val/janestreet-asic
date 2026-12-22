@@ -9,10 +9,25 @@ module tb_rules;
     reg clk = 0, rst_n = 0, measure = 0;
     always #(TICK/2) clk = !clk;
     reg [7:0] ui = 0, gpio = 0;
-    bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
-    bit uart_tx_active;
     integer pad_ps = 0;
     wire [7:0] uo, out, oe, input_pads, output_pads, enable_pads;
+    bit model_board_host;
+    reg rp_clk = 0;
+    reg [4:0] board_meta, board_reply;
+    wire [7:0] board_ui;
+    wire [4:0] board_uo;
+    initial begin
+        wait (model_board_host);
+        forever #4167 rp_clk = !rp_clk;
+    end
+    assign #(pad_ps) board_ui = ui;
+    assign #(pad_ps) board_uo = uo[4:0];
+    always @(posedge rp_clk) begin
+        board_meta <= board_uo;
+        board_reply <= board_meta;
+    end
+    bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
+    bit uart_tx_active;
     tri1 dq, sda;
     assign dq = gpio[0] ? 1'bz : 1'b0;
     assign dq = enable_pads[0] ? output_pads[0] : 1'bz;
@@ -36,7 +51,7 @@ module tb_rules;
             $fatal(1, "I2C target released ACK while SCL was high");
 
     `RESIDENT_TOP dut (
-        .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
+        .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(model_board_host ? board_ui : ui), .uo_out(uo),
         .uio_in(input_pads), .uio_out(out), .uio_oe(oe)
     );
 
@@ -398,13 +413,35 @@ module tb_rules;
         stream_rx = 8'hc7 ^ (byte_index * 73);
     endfunction
 
+    // Emulate the PIO instruction cadence at 120 MHz with a ready DMA FIFO,
+    // a two-flop input synchronizer, and the extra pad delay in both directions.
+    // The upper four bits of each row contain a reply nibble to check if bit 13 is set.
+    task automatic board_stream_exchange(input reg [17:0] word);
+        repeat (3) @(posedge rp_clk); // OUT gate, JMP, OUT setup.
+        if (word[5] !== ui[4] || word[11] !== ~ui[4])
+            $fatal(1, "Incorrect initial request toggle in the board batch");
+        ui <= {2'b00, word[6:1]};
+        repeat (4) @(posedge rp_clk);
+        ui <= {2'b00, word[12:7]};
+        do @(posedge rp_clk); while (board_reply[4] !== word[11]);
+        repeat (2) @(posedge rp_clk); // WAIT delay and IN.
+        if (word[13] && board_reply[3:0] !== word[17:14])
+            $fatal(1, "Board host reply %h, expected %h", board_reply[3:0], word[17:14]);
+    endtask
+
     task automatic spi_continuous(input integer mode, input integer half_ps, input bit short_host);
         localparam integer BYTES = 32;
-        integer clocked_bytes;
+        integer clocked_bytes, step;
+        reg [17:0] board_words [0:299]; // 32 five-beat reads and 28 five-beat writes.
+        string board_path;
         reg [7:0] tx_byte, rx_byte, next_rx_byte;
         time service_start, longest_service;
         clocked_bytes = 0;
         longest_service = 0;
+        if ($value$plusargs("board_host=%s", board_path)) begin
+            model_board_host = 1;
+            $readmemh(board_path, board_words);
+        end
         gpio[0] = mode[1];
         gpio[3] = 1;
         load_spi_rules();
@@ -417,6 +454,10 @@ module tb_rules;
         for (integer index = 0; index < 4; index++)
             write_reg(8'h06, {24'b0, stream_tx(index)});
         write_reg(8'h00, 1);
+        if (model_board_host && ui[4]) begin
+            reg [3:0] unused_reply;
+            beat(1, 4'hf, unused_reply);
+        end
         fork
             begin
                 @(posedge clk);
@@ -437,10 +478,18 @@ module tb_rules;
                 deselect_spi();
             end
             begin
+                step = 0;
                 for (integer index = 0; index < BYTES; index++) begin
                     wait (clocked_bytes > index);
                     service_start = $time;
-                    if (short_host) begin
+                    if (model_board_host) begin
+                        for (integer n = 0; n < (index + 4 < BYTES ? 10 : 5); n++) begin
+                            if (board_words[step][0] !== (n == 0))
+                                $fatal(1, "Incorrect board SPI pacing flag on beat %0d", step);
+                            board_stream_exchange(board_words[step]);
+                            step++;
+                        end
+                    end else if (short_host) begin
                         byte_transfer(0, 8'h07, stream_rx(index));
                         if (index + 4 < BYTES)
                             byte_transfer(1, 8'h06, stream_tx(index+4));

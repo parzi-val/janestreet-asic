@@ -93,6 +93,8 @@ The 8×4 byte-frame layout at `1d7e10a` passed all ten Tiny Tapeout prechecks at
 
 The packaged netlist passed the 7.5 MHz byte-frame and 4.29 MHz full-width streams in all four SPI modes, the concurrent demos, byte-frame UART echo, 1-Wire and the 20 Mb/s pulse benchmark in zero-delay simulation. Its SHA-256 is `981b3d0be008433f63dd77d0280f3e03a2916ea4595351bb3355a6b962505f3e`.
 
+The [RP2350 board guide](board/README.md) includes the FIFO benchmark, exact release provenance and the SPI and concurrent I²C/UART fixtures. The routed board-host model passed continuous SPI at 5 MHz and failed at 7.5 MHz. Physical board measurements are pending.
+
 ## UART, I²C, and 1-Wire demos
 
 Load a register program while the relevant lanes are stopped. The examples expect a 60 MHz core clock.

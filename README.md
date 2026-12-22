@@ -1,6 +1,6 @@
 # Jane Street protocol emulator prototypes
 
-Three GPT-6.2 Sol agents at medium reasoning implemented the candidates independently. Each candidate has writable on-chip program memory, a Python assembler, protocol firmware, and a common [Tiny Tapeout host link](shared/host.md).
+A multi-agent system implemented the candidates independently. Each candidate has writable on-chip program memory, a Python assembler, protocol firmware, and a common [Tiny Tapeout host link](shared/host.md).
 
 ## Evaluation
 
