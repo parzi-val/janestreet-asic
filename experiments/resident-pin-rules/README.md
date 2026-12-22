@@ -89,6 +89,10 @@ python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames
 
 Pass `--short-host` when replaying a netlist built with byte-sized frames.
 
+The 8×4 byte-frame layout at `1d7e10a` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +6.120 ns and +0.119 ns. Standard cells and one SRAM occupy 0.1646 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 85 maximum-fanout, three maximum-capacitance, and three maximum-slew violations. [Byte-frame Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708)
+
+The packaged netlist passed the 7.5 MHz byte-frame and 4.29 MHz full-width streams in all four SPI modes, the concurrent demos, byte-frame UART echo, 1-Wire and the 20 Mb/s pulse benchmark in zero-delay simulation. Its SHA-256 is `981b3d0be008433f63dd77d0280f3e03a2916ea4595351bb3355a6b962505f3e`.
+
 ## UART, I²C, and 1-Wire demos
 
 Load a register program while the relevant lanes are stopped. The examples expect a 60 MHz core clock.
@@ -117,7 +121,7 @@ For the second demo, GPIO0 is SCL, GPIO1 is SDA, and GPIO4 transmits the queued 
 
 The full pin suite, including both concurrent demos at both rates, passed with the portable memory, SRAM model, and IHP-mapped netlist. The Yosys and ABC estimate is 0.121127 mm² of standard cells and one SRAM. [Integrated layout and replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/50744031365)
 
-## Integrated layout
+## Full-width integrated layout
 
 The 8×4 SRAM layout at `479d98e` met timing at 60 MHz and passed all ten Tiny Tapeout prechecks. Extracted worst setup and hold slack were +6.658 ns and +0.123 ns. Standard cells and SRAM occupy 0.1651 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 85 maximum-fanout, three maximum-capacitance, and two maximum-slew violations. [Integrated Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50744031365)
 
