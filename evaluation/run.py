@@ -59,6 +59,7 @@ def simulate(candidate, clocks, hdl, build, sources, label, top=TOP):
             trials.append((ROOT / "evaluation/programs" / f"{candidate}_pulse.asm", "pulse", options))
         if candidate == "shifter":
             trials.append((ROOT / "evaluation/programs/shifter_framed.asm", "framed", ()))
+            trials.append((ROOT / EXPERIMENTS / "shifter/examples/onewire_presence.asm", "onewire_presence", ()))
         for assembly, trial, options in trials:
             fixture = assembly.stem
             image = clock_dir / f"{fixture}.hex"

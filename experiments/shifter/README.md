@@ -89,8 +89,16 @@ From this directory, these targets use Icarus Verilog and Yosys from PATH. With 
 
 ## Shared coverage results
 
+The 24-word `examples/onewire_presence.asm` program answers a 1-Wire reset on open-drain GPIO6. It qualifies the low reset with a sample near 470 µs, waits for release, then emits a presence pulse. The fixture rejects a 100 µs pulse and answers successive 480 and 600 µs resets. At 60 MHz the routed replay measured about 20.08 µs from reset release to presence and a 120.05 µs low pulse. The RTL and original routed netlist also passed at 30 MHz. A short pulse that fails qualification sets the existing branchable tail-fault bit. This demo covers reset and presence. [Original routed shifter](../../docs/shifter-signoff.md)
+
+Run this fixture with the shared test runner.
+
+```sh
+python3 evaluation/run.py shifter --sim-only
+```
+
 UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the independent two-word framed link.
 
 The [SPI target fixture](../../evaluation/spi_target.py) passed 32 full-duplex bytes in all four modes at 2 MHz SCK, with 16 arrival phases, a modeled 10 ns pad round trip and 15 core clocks of CS setup. The program follows the external SCK using clock feedback and timer offsets calibrated to the peer rate. The tested programs use a configured frame length.
 
-Unported fixtures include adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
+Unported fixtures include adaptive serial, full 1-Wire sensor replies and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
