@@ -124,9 +124,13 @@ The optional `resident-controller` build adds the standalone timer and shifter. 
 
 The shared controller fixtures passed on both RTL memory models and on the IHP-mapped SRAM netlist. The suite tests all four full-duplex SPI modes at 5 MHz with a 60 MHz core, combined I²C reads with a stretched clock, visible NACK faults, UART TX/RX, and mode-switch rejection while an engine runs. The resident pin suite still passes, including both concurrent demos and the 20 Mb/s pulse benchmark.
 
-The mapped cell and SRAM estimate is 0.186474 mm². The corresponding integrated resident estimate was 0.121127 mm². This revision has functional and synthesis results.
+The mapped cell and SRAM estimate is 0.186474 mm². The corresponding integrated Resident estimate was 0.121127 mm².
 
 Controller mode also passed the trigger-driven low-speed USB NAK waveform test at 60 MHz on the mapped netlist. This exercises transmission from `shifter/examples/usb_nak_tx.asm`. The same waveform passed on the standalone shifter's original routed netlist.
+
+The official 8×4 SRAM layout at `4c452d3` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +5.001 ns and +0.111 ns. Standard cells and SRAM occupy 0.2551 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 140 maximum-fanout, five maximum-capacitance, and one maximum-slew violation. [Controller layout and replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/51137266216)
+
+Zero-delay replay of the packaged netlist passed the Resident regressions and the shared shifter controller suite. Controller mode passed 5 MHz SPI in all four modes at a 60 MHz core clock, I²C clock stretching and NACK handling, the mode-switch tests, and triggered USB NAK transmission. Resident mode retained 4.29 MHz continuous SPI target streaming, the concurrent demos, and the 20 Mb/s pulse benchmark. The packaged Verilog SHA-256 is `f1f0a2cebc1806f7b9a1b89e098f51ced03ea02e7b69facd04c197c86a0bf713`.
 
 ```sh
 python3 experiments/resident-pin-rules/run.py --controller
