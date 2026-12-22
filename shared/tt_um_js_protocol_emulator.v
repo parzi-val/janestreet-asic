@@ -39,7 +39,11 @@ module tt_um_js_protocol_emulator (
     assign uo_out = selected && active ? {3'b000, ack, reply} : 8'h00;
     assign uio_oe = selected && active ? core_gpio_oe : 8'h00;
 
+`ifdef RESIDENT_CONTROLLER
+    resident_controller core (
+`else
     candidate_core core (
+`endif
         .clk(clk), .rst_n(active),
         .host_wr(host_wr), .host_rd(host_rd), .host_addr(address),
         .host_wdata({nibble, write_shift}), .host_rdata(read_data),

@@ -118,6 +118,23 @@ The packaged netlist passed the same zero-delay collision, pulse-stream, UART re
 
 ## Reproduce
 
+### Controller-role experiment
+
+The optional `resident-controller` build adds the standalone timer and shifter. It boots in resident mode. Write `1` to `0x38` to select the shifter's existing register map and its GPIO outputs. Write `0` to return to the two resident lanes. STOP the active engine and release its outputs before switching. The selector rejects changes while either engine is busy or driving a pin. Firmware and FIFO payloads stay in their own engines through a mode switch.
+
+The shared controller fixtures passed on both RTL memory models and on the IHP-mapped SRAM netlist. The suite tests all four full-duplex SPI modes at 5 MHz with a 60 MHz core, combined I²C reads with a stretched clock, visible NACK faults, UART TX/RX, and mode-switch rejection while an engine runs. The resident pin suite still passes, including both concurrent demos and the 20 Mb/s pulse benchmark.
+
+The mapped cell and SRAM estimate is 0.186474 mm². The corresponding integrated resident estimate was 0.121127 mm². This revision has functional and synthesis results.
+
+```sh
+python3 experiments/resident-pin-rules/run.py --controller
+python3 evaluation/export_tt.py resident-controller --sram
+```
+
+The export includes the controller assembler and examples under `shifter/`. Controller and resident operation share the GPIOs through the mode selector.
+
+### Resident regression commands
+
 From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
 
 ```sh

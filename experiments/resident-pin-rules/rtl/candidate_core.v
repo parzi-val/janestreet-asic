@@ -1,13 +1,18 @@
 `default_nettype none
 
+`ifdef RESIDENT_CONTROLLER
+module resident_rules_core (
+`else
 module candidate_core (
+`endif
     input  wire        clk, rst_n,
     input  wire        host_wr, host_rd,
     input  wire [7:0]  host_addr,
     input  wire [31:0] host_wdata,
     output reg  [31:0] host_rdata,
     input  wire [7:0]  gpio_in,
-    output wire [7:0]  gpio_out, gpio_oe
+    output wire [7:0]  gpio_out, gpio_oe,
+    output wire        busy
 );
     wire [31:0] read_0, read_1;
     wire [7:0] out_0, out_1, oe_0, oe_1;
@@ -29,6 +34,7 @@ module candidate_core (
     wire [7:0] address = write_table ? write_address :
                          choose_1 ? {1'b1, key_1} : {1'b0, key_0};
 
+    assign busy = running_0 || running_1 || inflight;
     assign gpio_out = out_0 | out_1;
     assign gpio_oe = oe_0 | oe_1;
 

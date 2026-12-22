@@ -15,7 +15,8 @@ EXPERIMENT = Path("experiments/resident-pin-rules")
 BUILD = Path("build/resident-pin-rules")
 sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
-from run import TOP, WRAPPER, functional_cell_models, run
+from run import TOP, WRAPPER, functional_cell_models, run, simulate as simulate_shared
+from export_tt import CONTROLLER_SOURCES
 from spi_program import host_writes
 from uart_program import CLOCK_HZ, host_writes as uart_writes
 from uart_tx_program import host_writes as uart_tx_writes
@@ -181,9 +182,18 @@ def concurrent_sweep(sim, label):
         print(label, output.splitlines()[-2], flush=True)
 
 
-def replay(netlist, model_dir, sram_model):
+def controller_sweep(sources, label, top=TOP):
+    failures = simulate_shared("shifter", (60_000_000, 30_000_000), HDL,
+                               BUILD / f"{label}-controller", sources, label, top,
+                               setup_options=("+resident_controller",))
+    if failures:
+        raise RuntimeError(f"{failures} shared controller checks failed for {label}")
+
+
+def replay(netlist, model_dir, sram_model, controller):
     payload = netlist.read_bytes()
-    match = re.search(rb"(?m)^module\s+(tt_um_js_protocol_emulator(?:_resident_pin_rules)?)\s*\(", payload)
+    pattern = rb"(?m)^module\s+(tt_um_js_protocol_emulator(?:_resident_(?:pin_rules|controller))?)\s*\("
+    match = re.search(pattern, payload)
     if not match:
         raise RuntimeError(f"No resident top module found in {netlist}")
     local_netlist = BUILD / "netlist.v"
@@ -195,10 +205,13 @@ def replay(netlist, model_dir, sram_model):
     for name in ("sg13cmos5l_stdcell.v", "sg13cmos5l_udp.v"):
         shutil.copyfile(model_dir / name, ROOT / model_stage / name)
     cells = functional_cell_models(model_stage, BUILD, strip_specify=True)
-    define = f"-DRESIDENT_TOP={match[1].decode('ascii')}"
-    sim = compile_bench("routed", [define, "-DFUNCTIONAL", local_netlist, *cells, *sram_model])
+    top = match[1].decode("ascii")
+    sources = ["-DFUNCTIONAL", local_netlist, *cells, *sram_model]
+    sim = compile_bench("routed", [f"-DRESIDENT_TOP={top}", *sources])
     protocol_sweep(sim, "routed")
     stream_sweep(sim, "routed")
+    if controller or top.endswith("_resident_controller"):
+        controller_sweep(sources, "routed", top)
 
 
 def prepare_libraries(pdk):
@@ -318,6 +331,7 @@ def main():
     parser.add_argument("--netlist", type=Path, help="replay the suite on a mapped or routed resident netlist")
     parser.add_argument("--cell-models", type=Path, help="CMOS5L standard-cell Verilog directory for replay")
     parser.add_argument("--native", action="store_true", help="use HDL tools on PATH")
+    parser.add_argument("--controller", action="store_true", help="also test the controller shifter variant")
     args = parser.parse_args()
     if args.cell_models and not args.netlist:
         parser.error("--cell-models requires --netlist")
@@ -325,6 +339,8 @@ def main():
         parser.error("use --netlist with either --pdk-libs or --cell-models")
     if args.native:
         HDL = []
+    if args.controller:
+        BUILD /= "controller"
     if args.netlist:
         BUILD /= "replay"
     (ROOT / BUILD).mkdir(parents=True, exist_ok=True)
@@ -333,9 +349,11 @@ def main():
     sram_model = [models / name for name in MODELS]
     if args.netlist:
         cell_path = args.cell_models or args.pdk_libs / "sg13cmos5l_stdcell/verilog"
-        replay(args.netlist.resolve(), cell_path.resolve(), sram_model)
+        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.controller)
         return
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
+    if args.controller:
+        prototype = ["-DRESIDENT_CONTROLLER", *prototype, *CONTROLLER_SOURCES]
     top = BUILD / "top-reactive.v"
     (ROOT / top).write_text((ROOT / WRAPPER).read_text()
                            .replace("candidate_core core", "reactive_candidate core", 1))
@@ -351,6 +369,8 @@ def main():
         sim = compile_bench(label, sources)
         protocol_sweep(sim, label)
         stream_sweep(sim, label)
+        if args.controller:
+            controller_sweep(sources, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 
@@ -362,6 +382,8 @@ def main():
             is_incumbent = label == "incumbent-gates"
             if not is_incumbent:
                 protocol_sweep(sim, label)
+                if args.controller:
+                    controller_sweep([netlist, "-DFUNCTIONAL", *models, *sram_model], label)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)

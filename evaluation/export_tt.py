@@ -19,12 +19,18 @@ TITLES = {
     "pru": "Programmable protocol processor",
     "reactive": "Programmable link recovery and reactive protocol emulator",
     "resident-pin-rules": "Programmable pin-event rules and serial target",
+    "resident-controller": "Programmable pin-event rules with a controller shifter",
 }
 SRAM_CONFIG = {
     "reactive": ("core.reaction.sram", "REACTIVE_IHP_SRAM"),
     "resident-pin-rules": ("core.sram", "RULES_IHP_SRAM"),
+    "resident-controller": ("core.resident.sram", "RULES_IHP_SRAM"),
 }
 WRAPPER = ROOT / "shared/tt_um_js_protocol_emulator.v"
+CONTROLLER_SOURCES = (
+    Path("experiments/resident-pin-rules/controller/resident_controller.v"),
+    Path("experiments/shifter/rtl/candidate_core.v"),
+)
 
 
 def metadata(candidate, author, clock_hz, top, filenames):
@@ -72,10 +78,14 @@ def sram_settings(candidate):
 def export(candidate, destination, clock_hz, author, sram=False):
     experiments = ROOT / "experiments"
     candidate_dir = ROOT / candidate if candidate == "reactive" else experiments / candidate
+    if candidate == "resident-controller":
+        candidate_dir = experiments / "resident-pin-rules"
     shifter_dir = experiments / "shifter"
     sources = sorted((candidate_dir / "rtl").glob("*.v"))
     if candidate == "reactive":
         sources.extend(sorted((shifter_dir / "rtl").glob("*.v")))
+    if candidate == "resident-controller":
+        sources.extend(ROOT / source for source in CONTROLLER_SOURCES)
     if not sources:
         raise ValueError(f"No RTL for {candidate}")
     config = json.loads(read_template(TEMPLATE, "src/config.json"))
@@ -86,6 +96,8 @@ def export(candidate, destination, clock_hz, author, sram=False):
         config.update(sram_settings(candidate))
         for file in ("src/pdn_cfg.tcl", "src/sram_bb.v", "librelane_plugin_sram_pdn.py", "odb_stripes.py"):
             sram_files[file] = read_template(SRAM_TEMPLATE, file)
+    if candidate == "resident-controller":
+        config.setdefault("VERILOG_DEFINES", []).append("RESIDENT_CONTROLLER")
     top = f"{WRAPPER.stem}_{candidate.replace('-', '_')}"
     destination.mkdir(parents=True, exist_ok=False)
     src = destination / "src"
@@ -94,12 +106,15 @@ def export(candidate, destination, clock_hz, author, sram=False):
     if candidate == "reactive":
         wrapper = wrapper.replace("candidate_core core", "reactive_candidate core", 1)
     (src / f"{top}.v").write_text(wrapper)
+    filenames = [f"{top}.v"]
     for source in sources:
-        shutil.copy2(source, src)
+        name = ("shifter_core.v" if candidate == "resident-controller" and
+                source == ROOT / CONTROLLER_SOURCES[1] else source.name)
+        shutil.copy2(source, src / name)
+        filenames.append(name)
     for file, contents in sram_files.items():
         (destination / file).write_bytes(contents)
     (src / "config.json").write_text(json.dumps(config, indent=2) + "\n")
-    filenames = [f"{top}.v", *(source.name for source in sources)]
     if sram:
         filenames.append("sram_bb.v")
     (destination / "info.yaml").write_text(metadata(candidate, author, clock_hz, top, filenames))
@@ -107,10 +122,15 @@ def export(candidate, destination, clock_hz, author, sram=False):
     docs.mkdir()
     (docs / "info.md").write_text((candidate_dir / "README.md").read_text()
                                   + "\n" + (ROOT / "shared/host.md").read_text())
-    if candidate == "resident-pin-rules":
+    if candidate in ("resident-pin-rules", "resident-controller"):
         (destination / "tools").mkdir()
         for source in sorted(candidate_dir.glob("*_program.py")):
             shutil.copy2(source, destination / "tools")
+        if candidate == "resident-controller":
+            shutil.copytree(shifter_dir / "tools", destination / "shifter" / "tools",
+                            ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(shifter_dir / "examples", destination / "shifter" / "examples",
+                            ignore=shutil.ignore_patterns("__pycache__"))
     else:
         for path in ("tools", "examples"):
             shutil.copytree(candidate_dir / path, destination / path,
@@ -138,7 +158,7 @@ def main():
     if clock_hz <= 0:
         parser.error("clock frequency must be positive")
     if args.sram and args.candidate not in SRAM_CONFIG:
-        parser.error("--sram requires the reactive or resident-pin-rules candidate")
+        parser.error("--sram requires a candidate with SRAM support")
     suffix = "-sram" if args.sram else ""
     destination = args.output or ROOT / "build" / f"tt-{args.candidate}{suffix}"
     export(args.candidate, destination, clock_hz, args.author, args.sram)

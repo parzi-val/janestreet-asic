@@ -423,8 +423,32 @@ module tb_protocols;
         if (!$value$plusargs("trial=%s", trial) || !$value$plusargs("program=%s", program_path))
             $fatal(1, "Set +trial and +program");
         reset_board();
+        if ($test$plusargs("resident_controller")) begin
+            write_reg(8'h38, 1);
+            read_reg(8'h38, status);
+            if (status !== 1) $fatal(1, "Controller selection failed while stopped");
+        end
         load_program(program_path, 0);
-        if (trial == "pulse") begin
+        if (trial == "controller_switch") begin
+            write_reg(CONTROL, 1);
+            read_reg(STATUS, status);
+            if (status[0] !== 1) $fatal(1, "Controller did not start");
+            write_reg(8'h38, 0);
+            read_reg(8'h38, status);
+            if (status !== 1) $fatal(1, "A running controller lost control of the pins");
+            check_stopped();
+            write_reg(8'h38, 0);
+            read_reg(8'h38, status);
+            if (status !== 0) $fatal(1, "Resident selection failed after STOP");
+            write_reg(CONTROL, 1);
+            write_reg(8'h38, 1);
+            read_reg(8'h38, status);
+            if (status !== 0) $fatal(1, "A running resident lane lost control of the pins");
+            check_stopped();
+            write_reg(8'h38, 1);
+            read_reg(8'h38, status);
+            if (status !== 1) $fatal(1, "Controller selection failed after resident STOP");
+        end else if (trial == "pulse") begin
             with_blocked_lane = $value$plusargs("block=%s", block_path);
             if (with_blocked_lane) begin
                 write_reg(8'h20, 32'h3020);
