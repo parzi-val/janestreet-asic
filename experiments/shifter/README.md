@@ -79,6 +79,8 @@ Programs contain up to 32 instructions. Branches use an absolute word address or
 
 ## Verification
 
+The `examples/usb_nak_tx.asm` firmware emits a low-speed USB NAK waveform on GPIO0 and GPIO1 after a GPIO2 trigger. It uses the same shifter program as the earlier reactive reply experiment. The fixture checked three replies at a 60 MHz core clock, 40 clocks per symbol, and release after the end delimiter. It passed on the standalone shifter's original routed netlist and in the optional Resident controller mode on the mapped netlist. Receiving and validating an IN token is a separate test. [Standalone routed shifter](../../docs/shifter-signoff.md)
+
 ```sh
 make test
 make test CLOCK_HZ=30000000

@@ -59,6 +59,8 @@ def simulate(candidate, clocks, hdl, build, sources, label, top=TOP, setup_optio
             trials.append((ROOT / "evaluation/programs" / f"{candidate}_pulse.asm", "pulse", options))
         if candidate == "shifter":
             trials.append((ROOT / "evaluation/programs/shifter_framed.asm", "framed", ()))
+            if clock == 60_000_000:
+                trials.append((ROOT / EXPERIMENTS / "shifter/examples/usb_nak_tx.asm", "usb_nak_tx", ()))
             if "+resident_controller" in setup_options:
                 trials.append((ROOT / EXPERIMENTS / "shifter/examples/uart_tx.asm", "controller_switch", ()))
         for assembly, trial, options in trials:

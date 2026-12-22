@@ -138,6 +138,40 @@ module tb_protocols;
         end
     endtask
 
+    task automatic usb_nak_tx;
+        localparam [15:0] NAK_SYMBOLS = 16'b1010101100111001;
+        localparam [1:0] J = 2'b01, K = 2'b10, SE0 = 2'b00;
+        reg [1:0] expected;
+
+        peer_oe[2] = 1;
+        write_reg(CONTROL, 1);
+        for (integer attempt = 0; attempt < 3; attempt++) begin
+            repeat (10) begin
+                @(negedge clk);
+                if (oe !== 0) $fatal(1, "USB shifter drove before the trigger");
+            end
+            #(attempt * TICK_NS / 3);
+            peer_value[2] = 1;
+            wait (oe[0] === 1);
+            peer_value[2] = 0;
+            for (integer symbol = 0; symbol < 19; symbol++) begin
+                if (symbol < 16)
+                    expected = NAK_SYMBOLS[15-symbol] ? K : J;
+                else
+                    expected = symbol == 18 ? J : SE0;
+                repeat (40) begin
+                    @(negedge clk);
+                    if (pins[1:0] !== expected || oe !== 8'h03)
+                        $fatal(1, "Wrong USB TX symbol %0d, pads=%b drive=%h", symbol, pins[1:0], oe);
+                end
+            end
+            @(negedge clk);
+            if (oe !== 0) $fatal(1, "USB shifter did not release both pins after EOP");
+        end
+        expect_no_fault();
+        $display("METRIC usb_nak_tx replies=3 cycles_per_symbol=40 symbols_per_reply=19");
+    endtask
+
     task automatic uart_tx_wire(input [7:0] expected);
         begin
             @(negedge pins[0]);
@@ -473,6 +507,8 @@ module tb_protocols;
             expect_rx(FRAMED_RX[7:0]);
             expect_rx(FRAMED_RX[15:8]);
             expect_no_fault();
+        end else if (trial == "usb_nak_tx") begin
+            usb_nak_tx();
         end else if (trial == "uart_tx") begin
             write_reg(TX, 8'hd2);
             fork

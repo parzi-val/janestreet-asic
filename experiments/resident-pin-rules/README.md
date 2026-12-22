@@ -126,6 +126,8 @@ The shared controller fixtures passed on both RTL memory models and on the IHP-m
 
 The mapped cell and SRAM estimate is 0.186474 mm². The corresponding integrated resident estimate was 0.121127 mm². This revision has functional and synthesis results.
 
+Controller mode also passed the trigger-driven low-speed USB NAK waveform test at 60 MHz on the mapped netlist. This exercises transmission from `shifter/examples/usb_nak_tx.asm`. The same waveform passed on the standalone shifter's original routed netlist.
+
 ```sh
 python3 experiments/resident-pin-rules/run.py --controller
 python3 evaluation/export_tt.py resident-controller --sram
