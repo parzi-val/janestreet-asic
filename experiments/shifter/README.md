@@ -89,6 +89,18 @@ From this directory, these targets use Icarus Verilog and Yosys from PATH. With 
 
 ## Shared coverage results
 
+### Host-assisted I²C target
+
+`examples/i2c_target_read.asm` serves a one-byte read on a 100 kHz bus. GPIO0 observes SCL. GPIO1 is open-drain SDA. Fit pull-ups on both lines and arm the program from bus idle.
+
+The shifter captures the address byte into the RX FIFO. During the address-to-ACK window, the host reads that byte and enqueues `0x00` to ACK or `0xff` to NACK. For an accepted read the host immediately queues the response byte. The shifter holds SDA through the high phase, sends the response, and releases SDA for the controller's NACK and STOP. After a rejected request the program waits for host STOP. The host starts the program again for the next transaction.
+
+The address `0x42` test returned `0xa7` and rejected both an adjacent address and the write direction. The fixture checked open-drain operation and SDA stability during high SCL. All three cases passed at 30 and 60 MHz in RTL and zero-delay simulation of the original routed shifter. This demo depends on the host meeting the ACK deadline. The tests used a simulated host and covered a single read. [Original routed shifter](../../docs/shifter-signoff.md)
+
+```sh
+python3 evaluation/run.py shifter --sim-only
+```
+
 UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the independent two-word framed link.
 
 The [SPI target fixture](../../evaluation/spi_target.py) passed 32 full-duplex bytes in all four modes at 2 MHz SCK, with 16 arrival phases, a modeled 10 ns pad round trip and 15 core clocks of CS setup. The program follows the external SCK using clock feedback and timer offsets calibrated to the peer rate. The tested programs use a configured frame length.

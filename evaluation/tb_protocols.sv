@@ -20,11 +20,20 @@ module tb_protocols;
     wire [7:0] uo, out, oe;
     tri1 [7:0] pins;
     reg [7:0] peer_value = 0, peer_oe = 0;
+    bit check_i2c_target, check_i2c_high, high_sda;
     genvar g;
     generate for (g = 0; g < 8; g = g + 1) begin : pads
         assign pins[g] = oe[g] ? out[g] : 1'bz;
         assign pins[g] = peer_oe[g] ? peer_value[g] : 1'bz;
     end endgenerate
+
+    always @(out or oe)
+        if (check_i2c_target && (oe[0] !== 0 || (oe[1] === 1 && out[1] !== 0)))
+            $fatal(1, "I2C target must release SCL and only pull SDA low");
+
+    always @(pins[1])
+        if (check_i2c_high && pins[1] !== high_sda)
+            $fatal(1, "Target SDA moved during SCL high");
 
     `PROTOCOL_TOP dut (
         .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in(ui), .uo_out(uo),
@@ -136,6 +145,78 @@ module tb_protocols;
             if (status[0] !== 1'b0 || oe !== 8'h00)
                 $fatal(1, "STOP left the core running or a pin driven");
         end
+    endtask
+
+    task automatic i2c_target_transaction(input [7:0] address_byte);
+        localparam integer HALF = (CLOCK_HZ / 200_000) * TICK_NS;
+        bit addressed;
+        reg [7:0] payload;
+        reg [31:0] status, address;
+        addressed = address_byte == 8'h85;
+        check_i2c_target = 1;
+        fork
+            begin
+                // SCL and SDA use only release and pull-low operations.
+                #(HALF);
+                peer_oe[1] = 1;
+                #(HALF);
+                peer_oe[0] = 1;
+                for (integer bit_index = 7; bit_index >= 0; bit_index--) begin
+                    peer_oe[1] = !address_byte[bit_index];
+                    #(HALF);
+                    peer_oe[0] = 0;
+                    #(HALF);
+                    peer_oe[0] = 1;
+                end
+                peer_oe[1] = 0;
+                #(HALF);
+                if (pins[1] !== !addressed || oe[1] !== addressed)
+                    $fatal(1, "Wrong ACK for address byte %h, SDA=%b OE=%b", address_byte, pins[1], oe[1]);
+                high_sda = !addressed;
+                check_i2c_high = 1;
+                peer_oe[0] = 0;
+                #(HALF);
+                if (pins[1] !== !addressed || oe[0] !== 0)
+                    $fatal(1, "ACK did not hold through SCL high");
+                check_i2c_high = 0;
+                peer_oe[0] = 1;
+                if (addressed) begin
+                    for (integer bit_index = 7; bit_index >= 0; bit_index--) begin
+                        #(HALF);
+                        peer_oe[0] = 0;
+                        payload[bit_index] = pins[1];
+                        high_sda = pins[1];
+                        check_i2c_high = 1;
+                        #(HALF);
+                        if (pins[1] !== payload[bit_index])
+                            $fatal(1, "Target data moved during SCL high");
+                        check_i2c_high = 0;
+                        peer_oe[0] = 1;
+                    end
+                    if (payload !== 8'ha7) $fatal(1, "Expected target data a7, got %h", payload);
+                    #(HALF);
+                    if (oe[1] !== 0) $fatal(1, "Target drove through controller NACK");
+                    peer_oe[0] = 0;
+                    #(HALF);
+                    peer_oe[0] = 1;
+                end
+                peer_oe[1] = 1;
+                #(HALF);
+                peer_oe[0] = 0;
+                #(HALF);
+                peer_oe[1] = 0;
+            end
+            begin
+                do read_reg(STATUS, status); while (status[2] !== 1);
+                read_reg(RX, address);
+                if (address[7:0] !== address_byte)
+                    $fatal(1, "Host saw %h instead of %h", address[7:0], address_byte);
+                write_reg(TX, address[7:0] == 8'h85 ? 32'h00 : 32'hff);
+                if (address[7:0] == 8'h85)
+                    write_reg(TX, 32'ha7);
+            end
+        join
+        expect_no_fault();
     endtask
 
     task automatic uart_tx_wire(input [7:0] expected);
@@ -449,6 +530,10 @@ module tb_protocols;
             expect_rx(FRAMED_RX[7:0]);
             expect_rx(FRAMED_RX[15:8]);
             expect_no_fault();
+        end else if (trial == "i2c_target_read" || trial == "i2c_target_nack" || trial == "i2c_target_write") begin
+            write_reg(CONTROL, 1);
+            i2c_target_transaction(trial == "i2c_target_read" ? 8'h85 :
+                                   trial == "i2c_target_write" ? 8'h84 : 8'h87);
         end else if (trial == "uart_tx") begin
             write_reg(TX, 8'hd2);
             fork
