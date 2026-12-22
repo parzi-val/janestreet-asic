@@ -78,6 +78,10 @@ A separate continuous test transferred 32 bytes in both directions at 4.29 MHz w
 
 The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) shorten FIFO reads and writes. Full-width frames continue to carry configuration and status. The shared bench runs the original 4.29 MHz stream and a 7.5 MHz stream with byte access on the same build, both as 32-byte full-duplex trials with 5 ns of delay on each pin path. It also checks an interrupted write, zero extension of a full byte write, and UART echo with full-width status and byte-sized FIFO transfers.
 
+Both memory models and the IHP-mapped netlist passed all four modes at both rates, the existing concurrent demos, and 115200-baud UART echo with byte-sized FIFO access. The simulated byte read/refill pair took 0.833 µs, compared with 1.833 µs for the full-width pair. The mapped cell and SRAM estimate was 0.121526 mm².
+
+At the matched 4.29 MHz mode-0 setting, the same mapped chip model recorded 150,448 cell-output transitions with byte frames and 186,539 with full-width frames during the selected 32-byte transfer. This is a zero-delay switching proxy. [Layout and routed replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708)
+
 ```sh
 python3 experiments/resident-pin-rules/run.py --short-host
 python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames
