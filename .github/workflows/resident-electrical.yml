@@ -1,6 +1,8 @@
 name: Resident electrical repair
 
 on:
+  push:
+    branches: [experiment/resident-clock-seven]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +19,13 @@ jobs:
       - name: Stage the 60 MHz SRAM project
         run: |
           python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange --repair --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
+          python3 - "$RUNNER_TEMP/tinytapeout/src/config.json" <<'PYTHON'
+          import json, pathlib, sys
+          config = pathlib.Path(sys.argv[1])
+          data = json.loads(config.read_text())
+          data["CTS_SINK_CLUSTERING_SIZE"] = 7
+          config.write_text(json.dumps(data, indent=2) + "\n")
+          PYTHON
           mv docs "$RUNNER_TEMP/repo-docs"
           cp -a "$RUNNER_TEMP/tinytapeout/." .
       - name: Build GDS
