@@ -13,21 +13,21 @@ from tempfile import TemporaryDirectory
 
 BOARD = Path(__file__).resolve().parent
 TOP = "tt_um_js_protocol_emulator_resident_pin_rules"
-LAYOUT_COMMIT = "ce088eb48a60f94376c9495d04169bbcf1d88ebd"
-RUN = "https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589"
+LAYOUT_COMMIT = "1477f271872f6a0fa4349aa1d1ccd99600d198f7"
+RUN = "https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490"
 PDK = "89d42ee6d2fd9b50b86a1aada6fee6673c3e6008"
 DIGESTS = {
-    f"{TOP}.gds": "ed92d60360435e6061393c3324e1296cf09260013a9fa37b7fa1aff21447bac6",
-    f"{TOP}.lef": "2c4e959e227cf7fc1cf637c88675fcc9625e1a201d5134dfe03432de45a98516",
-    f"{TOP}.v": "517b36a57ed6f4689556444d887427cc63dbbfb52b67c4bca5bd2bebe8859615",
+    f"{TOP}.gds": "ac853f22f29793eb1d0a4b47f7f20a951c6c8cde571ceaf55849df82148af898",
+    f"{TOP}.lef": "6c24bd31cfce6379fc723b960975da6ae4a5662d59411c68ff4aae58a5b26c33",
+    f"{TOP}.v": "2050914601a3b49f47d2a6b910d3881a46395801b11309ae7003b93cd5058ef1",
 }
 
 
 REPORTS = {
-    "metrics.json": "adaabfddf9c85c39d127e492dfc5e61c0fb0c4bace71686cdd36d332a11a3848",
-    "openroad-irdropreport.log": "4204f4b060aad5ec72d809982d66a3dd8e126c005178befe991587cfedab834d",
+    "metrics.json": "ef937334fafb56f2c818877336da9186050418ea73336e3986a9a29104d1ee6e",
+    "openroad-irdropreport.log": "e0f62a92f7512e1825a87782650226edd3a2d79a61e7aa7a6b51cadb6a502122",
     "results.md": "9e7d59447bbdb965b8dc26916347996f52aba83101cf9e5e3ce46065c4cda20a",
-    "routed-replay.log": "bbf0a9bb062b65c484bd27fea1e598f9e57e6aa9da076b7cabeb40db1c10c96c",
+    "routed-replay.log": "d99499df372e01133fc61a9931ae654d28b5c11ec44ca8033c4a4cf6692d0ef2",
 }
 
 
@@ -45,7 +45,7 @@ def check_fresh_source(fresh, submission):
 def check_layout(artifacts, fresh):
     flow = artifacts / "GDS_logs/runs/wokwi"
     reports = [flow / "final/metrics.json",
-               flow / "57-openroad-irdropreport/openroad-irdropreport.log",
+               flow / "59-openroad-irdropreport/openroad-irdropreport.log",
                artifacts / "precheck_reports/results.md",
                artifacts / "resident-routed-replay/routed-replay.log"]
     for report in reports:
@@ -113,10 +113,10 @@ def create_package(args):
             shutil.copyfile(args.board_replay / name, reports / name)
         flow = args.artifacts / "GDS_logs/runs/wokwi"
         for report in [flow / "final/metrics.json",
-                       flow / "57-openroad-irdropreport/openroad-irdropreport.log",
-                       flow / "56-openroad-stapostpnr/summary.rpt",
+                       flow / "59-openroad-irdropreport/openroad-irdropreport.log",
+                       flow / "58-openroad-stapostpnr/summary.rpt",
                        flow / "22-project-extendpowerstripes/project-extendpowerstripes.log",
-                       *sorted((flow / "56-openroad-stapostpnr").glob("*/checks.rpt"))]:
+                       *sorted((flow / "58-openroad-stapostpnr").glob("*/checks.rpt"))]:
             dest = reports / report.relative_to(flow)
             dest.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(report, dest)
