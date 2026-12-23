@@ -1120,6 +1120,47 @@ module tb_rules;
                  i2c_high_clocks, i2c_low_clocks);
     endtask
 
+
+    // Replay the PIO program one sysclk tick at a time. Read the values
+    // captured two ticks earlier, before advancing the input synchronizer.
+    task automatic controller_replay;
+        reg [4:0] rows [0:35000];
+        reg [1:0] meta, sync;
+        reg [7:0] taken;
+        integer fd, n, cycles;
+        string trace, output_file;
+        if (!$value$plusargs("pio_cycles=%d", cycles) || cycles < 1 || cycles > 35001 ||
+            !$value$plusargs("pio_trace=%s", trace) || !$value$plusargs("pio_reply=%s", output_file))
+            $fatal(1, "Missing or invalid controller trace arguments");
+        gpio[3] = 1;
+        load_spi_rules();
+        expect_reg(8'h05, 32'h3135);
+        write_reg(0, 1);
+        fd = $fopen(output_file, "w");
+        if (fd == 0) $fatal(1, "Cannot open reply file");
+        $readmemh(trace, rows, 0, cycles - 1);
+        n = 0;
+        for (integer i = 0; i < cycles; i++) begin
+            gpio[3:0] = rows[i][3:0];
+            if (rows[i][4]) begin
+                if (sync[1] !== 1'b1 || ^sync === 1'bx) $fatal(1, "Invalid MISO");
+                taken = {taken[6:0], sync[0]};
+                n++;
+                if (n % 8 == 0) $fdisplay(fd, "%02h", taken);
+            end
+            sync = meta;
+            meta = {enable_pads[1], output_pads[1]};
+            #(TICK/2);
+        end
+        $fclose(fd);
+        #(10*TICK);
+        expect_reg(8'h06, 0);
+        expect_reg(8'h04, 4256);
+        if (n != 2128 || enable_pads[1] !== 0) $fatal(1, "Incomplete SPI burst");
+        write_reg(0, 2);
+        $display("PIO REPLAY PASS bits=%0d pad_ps=%0d", n, pad_ps);
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -1133,7 +1174,9 @@ module tb_rules;
         repeat (6) @(negedge clk);
         rst_n = 1;
         repeat (6) @(negedge clk);
-        if ($test$plusargs("exchange_guards")) begin
+        if ($test$plusargs("controller")) begin
+            controller_replay();
+        end else if ($test$plusargs("exchange_guards")) begin
             exchange_guards();
         end else if ($value$plusargs("spi_mode=%d", spi_mode)) begin
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
