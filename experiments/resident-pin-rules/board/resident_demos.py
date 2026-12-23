@@ -3,7 +3,7 @@
 from machine import Pin
 
 from resident_data import I2C_UART_CONFIG, SPI_CONFIG, SPI_RX, SPI_TX
-from resident_frames import read, stream_operations, write
+from resident_frames import fifo_exchange, read, stream_operations, write
 
 
 def prepare_spi(host):
@@ -13,9 +13,9 @@ def prepare_spi(host):
     host.exchange((write(0x00, 1),))
 
 
-def stream_spi(host, timeout_ms=10_000):
+def stream_spi(host, timeout_ms=10_000, exchange=False):
     """Arm before the peer starts its 32-byte transfer. Verify every RX byte."""
-    plan = host.prepare(stream_operations(SPI_TX))
+    plan = host.prepare(stream_operations(SPI_TX, exchange))
     host.watch_mode0_spi(len(SPI_TX))
     print("SPI armed. Start the peer transfer.")
     received, _ = host.transfer(plan, timeout_ms)
@@ -26,13 +26,16 @@ def stream_spi(host, timeout_ms=10_000):
     print("Resident SPI PASS: 32 receive bytes, 512 edges, empty FIFOs, no FIFO faults")
 
 
-def time_fifo_refill(host):
+def time_fifo_refill(host, exchange=False):
     """Time four genuine RX pops plus TX pushes after the peer's four-byte burst."""
     before = host.read(0x06)
     if before != 0x20:
         raise RuntimeError("expected four RX bytes, empty TX FIFO and no faults")
-    pairs = tuple(operation for byte in SPI_TX[4:8]
-                  for operation in (read(0x07, 8), write(0x06, byte, 8)))
+    if exchange:
+        pairs = tuple(fifo_exchange(byte) for byte in SPI_TX[4:8])
+    else:
+        pairs = tuple(operation for byte in SPI_TX[4:8]
+                      for operation in (read(0x07, 8), write(0x06, byte, 8)))
     received, elapsed = host.transfer(host.prepare(pairs))
     after = host.read(0x06)
     if bytes(received) != SPI_RX[:4] or after != 4:

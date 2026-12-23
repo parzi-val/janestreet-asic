@@ -13,16 +13,22 @@ module tb_rules;
     wire [7:0] uo, out, oe, input_pads, output_pads, enable_pads;
     bit model_board_host;
     reg rp_clk = 0;
+    reg [3:0] spi_meta, spi_sync;
+    bit byte_irq, irq_taken;
+    integer board_stall = 0, rp_phase = 0;
     reg [4:0] board_meta, board_reply;
     wire [7:0] board_ui;
     wire [4:0] board_uo;
     initial begin
         wait (model_board_host);
+        if ($value$plusargs("rp_phase=%d", rp_phase)) #(rp_phase);
         forever #4167 rp_clk = !rp_clk;
     end
     assign #(pad_ps) board_ui = ui;
     assign #(pad_ps) board_uo = uo[4:0];
     always @(posedge rp_clk) begin
+        spi_meta <= gpio[3:0];
+        spi_sync <= spi_meta;
         board_meta <= board_uo;
         board_reply <= board_meta;
     end
@@ -413,11 +419,103 @@ module tb_rules;
         stream_rx = 8'hc7 ^ (byte_index * 73);
     endfunction
 
+    // The real watcher stalls at IRQ BLOCK until the link acknowledges it.
+    // Count synchronized pin edges, including the time spent off the bus.
+    task automatic watch_spi(input integer count);
+        do @(posedge rp_clk); while (spi_sync[3] !== 0);
+        repeat (count) begin
+            @(posedge rp_clk); // SET X, 7
+            repeat (8) begin
+                do @(posedge rp_clk); while (spi_sync[0] !== 1);
+                do @(posedge rp_clk); while (spi_sync[0] !== 0);
+                @(posedge rp_clk); // JMP X--
+            end
+            @(posedge rp_clk);
+            byte_irq <= 1;
+            do @(posedge rp_clk); while (!irq_taken);
+            byte_irq <= 0;
+            @(posedge rp_clk); // JMP Y--
+        end
+    endtask
+
+    task automatic send_spi_byte;
+        gpio[3] = 0;
+        for (integer i = 31; i >= 24; i--) begin
+            gpio[2] = SPI_MOSI[i];
+            #(8*TICK);
+            gpio[0] = 1;
+            #(8*TICK);
+            gpio[0] = 0;
+        end
+        #(8*TICK);
+        gpio[3] = 1;
+    endtask
+
+    task automatic exchange_guards;
+        reg [3:0] reply;
+        gpio[3] = 1;
+        load_spi_rules();
+        for (integer lane = 0; lane < 2; lane++) begin
+            if (lane == 1) begin
+                write_reg(8'h12, 8);
+                write_reg(8'h15, 32'h135);
+                write_reg(8'h18, 32'hc0107fa0);
+                write_reg(8'h19, 32'hc0207fc0);
+            end
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 0) $fatal(1, "Exchange accepted empty RX");
+            beat(0, 1, reply);
+            beat(0, 2, reply);
+            expect_reg(16*lane + 6, 0);
+            write_reg(16*lane + 6, 8'h64);
+            write_reg(16*lane, 1);
+            @(posedge clk);
+            send_spi_byte();
+            expect_reg(16*lane + 6, 8);
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 1) $fatal(1, "Exchange rejected ready queue");
+            beat(0, 3, reply);
+            if (reply !== 6) $fatal(1, "Wrong first nibble");
+            expect_reg(16*lane + 6, 8); // Abandon the half-sent byte.
+            for (integer j = 0; j < 4; j++) write_reg(16*lane + 6, j);
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 0) $fatal(1, "Exchange accepted full TX");
+            beat(0, 3, reply);
+            beat(0, 4, reply);
+            expect_reg(16*lane + 6, 12);
+            expect_reg(16*lane + 7, 8'h96);
+            write_reg(16*lane, 2);
+            write_reg(16*lane + 6, 8'h64);
+            write_reg(16*lane, 1);
+            // The second lane drives pin 5, so check the FIFO outcome on both.
+            send_spi_byte();
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 1) $fatal(1, "Exchange readiness missing");
+            beat(0, 3, reply);
+            if (reply !== 6) $fatal(1, "Wrong low nibble");
+            beat(0, 4, reply);
+            if (reply !== 9) $fatal(1, "Wrong high nibble");
+            expect_reg(16*lane + 6, 1);
+            write_reg(16*lane, 2);
+        end
+        $display("EXCHANGE GUARDS PASS both lanes, empty RX, interrupted frame, full TX");
+    endtask
+
     // Emulate the PIO instruction cadence at 120 MHz with a ready DMA FIFO,
     // a two-flop input synchronizer, and the extra pad delay in both directions.
     // The upper four bits of each row contain a reply nibble to check if bit 13 is set.
     task automatic board_stream_exchange(input reg [17:0] word);
-        repeat (3) @(posedge rp_clk); // OUT gate, JMP, OUT setup.
+        repeat (board_stall + 2) @(posedge rp_clk); // DMA delay, OUT gate, JMP.
+        if (word[0]) begin
+            do @(posedge rp_clk); while (!byte_irq);
+            irq_taken <= 1;
+        end
+        @(posedge rp_clk);
+        irq_taken <= 0;
         if (word[5] !== ui[4] || word[11] !== ~ui[4])
             $fatal(1, "Incorrect initial request toggle in the board batch");
         ui <= {2'b00, word[6:1]};
@@ -431,34 +529,44 @@ module tb_rules;
 
     task automatic spi_continuous(input integer mode, input integer half_ps, input bit short_host);
         localparam integer BYTES = 32;
-        integer clocked_bytes, step;
+        integer clocked_bytes, step, pair_beats;
+        time byte_time [0:31];
+        time longest_pair;
         reg [17:0] board_words [0:299]; // 32 five-beat reads and 28 five-beat writes.
         string board_path;
         reg [7:0] tx_byte, rx_byte, next_rx_byte;
         time service_start, longest_service;
         clocked_bytes = 0;
         longest_service = 0;
+        longest_pair = 0;
+        pair_beats = $test$plusargs("exchange") ? 4 : 10;
         if ($value$plusargs("board_host=%s", board_path)) begin
             model_board_host = 1;
-            $readmemh(board_path, board_words);
+            if (mode != 0) $fatal(1, "Board watcher requires SPI mode 0");
+            if ($value$plusargs("board_stall=%d", board_stall) && board_stall < 0)
+                $fatal(1, "Negative DMA delay");
+            $readmemh(board_path, board_words, 0, 28 * pair_beats + 19);
         end
         gpio[0] = mode[1];
         gpio[3] = 1;
         load_spi_rules();
-        if (short_host) begin
+        if (short_host && !model_board_host) begin
             abort_byte_write();
             byte_transfer(1, 8'h13, 8'hc9);
             expect_reg(8'h13, 32'h000000c9);
             byte_transfer(0, 8'h13, 8'hc9);
         end
-        for (integer index = 0; index < 4; index++)
-            write_reg(8'h06, {24'b0, stream_tx(index)});
-        write_reg(8'h00, 1);
-        if (model_board_host && ui[4]) begin
-            reg [3:0] unused_reply;
-            beat(1, 4'hf, unused_reply);
+        for (integer index = 0; index < 4; index++) begin
+            if (model_board_host)
+                byte_transfer(1, 8'h06, stream_tx(index));
+            else
+                write_reg(8'h06, {24'b0, stream_tx(index)});
         end
+        write_reg(8'h00, 1);
         fork
+            begin
+                if (model_board_host) watch_spi(BYTES);
+            end
             begin
                 @(posedge clk);
                 #50;
@@ -473,6 +581,7 @@ module tb_rules;
                     for (integer i = 7; i >= 0; i--)
                         transfer_spi_bit(mode, 50, half_ps, index*8 + i, rx_byte[i],
                                          i > 0 ? rx_byte[i-1] : next_rx_byte[7], tx_byte[i], 0);
+                    byte_time[index] = $time - half_ps; // Last falling SCK edge.
                     clocked_bytes++;
                 end
                 deselect_spi();
@@ -480,15 +589,18 @@ module tb_rules;
             begin
                 step = 0;
                 for (integer index = 0; index < BYTES; index++) begin
-                    wait (clocked_bytes > index);
+                    if (!model_board_host) wait (clocked_bytes > index);
                     service_start = $time;
                     if (model_board_host) begin
-                        for (integer n = 0; n < (index + 4 < BYTES ? 10 : 5); n++) begin
+                        for (integer n = 0; n < (index + 4 < BYTES ? pair_beats : 5); n++) begin
                             if (board_words[step][0] !== (n == 0))
                                 $fatal(1, "Incorrect board SPI pacing flag on beat %0d", step);
                             board_stream_exchange(board_words[step]);
                             step++;
                         end
+                        service_start = byte_time[index];
+                        if (index + 4 < BYTES && $time - service_start > longest_pair)
+                            longest_pair = $time - service_start;
                     end else if (short_host) begin
                         byte_transfer(0, 8'h07, stream_rx(index));
                         if (index + 4 < BYTES)
@@ -506,6 +618,8 @@ module tb_rules;
         expect_reg(8'h06, 0);
         expect_reg(8'h04, 16*BYTES);
         write_reg(8'h00, 2);
+        if (model_board_host)
+            $display("BOARD pair_beats=%0d max_pair_ps=%0d beats=%0d", pair_beats, longest_pair, step);
         $display("SPI STREAM PASS mode=%0d half_ps=%0d pad_ps=%0d bytes=%0d host_service_ps=%0d short=%0d",
                  mode, half_ps, pad_ps, BYTES, longest_service, short_host);
     endtask
@@ -919,7 +1033,9 @@ module tb_rules;
         repeat (6) @(negedge clk);
         rst_n = 1;
         repeat (6) @(negedge clk);
-        if ($value$plusargs("spi_mode=%d", spi_mode)) begin
+        if ($test$plusargs("exchange_guards")) begin
+            exchange_guards();
+        end else if ($value$plusargs("spi_mode=%d", spi_mode)) begin
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
                 $fatal(1, "Set +spi_half_ps for an SPI test");
             if ($test$plusargs("spi_continuous"))

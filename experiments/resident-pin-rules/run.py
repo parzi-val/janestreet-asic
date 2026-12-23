@@ -154,12 +154,33 @@ def spi_sweep(sim, label, short_host=False):
             print(label, output.splitlines()[0], flush=True)
 
 
-def protocol_sweep(sim, label, short_host=False):
+def exchange_sweep(sim, label):
+    guards = simulate(sim, f"{label}-exchange-guards", "+exchange_guards",
+                      f"+spi_program={BUILD / 'spi-mode-0.txt'}")
+    if "EXCHANGE GUARDS PASS" not in guards:
+        raise RuntimeError(f"Missing FIFO boundary checks for {label}")
+    print(label, guards.splitlines()[0], flush=True)
+    trace = BUILD / "exchange.hex"
+    run([sys.executable, str(EXPERIMENT / "board/generate_demos.py"), str(BUILD / "resident_data.py"),
+         "--spi-trace", str(trace), "--exchange"], ROOT / BUILD / "generate-exchange.log")
+    for phase, stall in ((0, 0), (4100, 3)):
+        output = simulate(sim, f"{label}-exchange-{phase}-{stall}",
+                          "+spi_mode=0", f"+spi_program={BUILD / 'spi-mode-0.txt'}",
+                          "+spi_continuous", "+short_host", "+spi_half_ps=66664", "+pad_ps=5000",
+                          f"+board_host={trace}", "+exchange", f"+rp_phase={phase}", f"+board_stall={stall}")
+        if "SPI STREAM PASS" not in output or "beats=132" not in output:
+            raise RuntimeError(f"Missing FIFO stream pass for {label}")
+        print(label, output.splitlines()[0], flush=True)
+
+
+def protocol_sweep(sim, label, short_host=False, fifo_exchange=False):
     output = simulate(sim, label)
     if "PASS 16 phases" not in output:
         raise RuntimeError(f"Missing collision pass for {label}")
     print(label, output.splitlines()[0], flush=True)
     spi_sweep(sim, label, short_host)
+    if fifo_exchange:
+        exchange_sweep(sim, label)
     uart_sweep(sim, label)
     uart_tx_sweep(sim, label)
     onewire_sweep(sim, label)
@@ -191,7 +212,7 @@ def concurrent_sweep(sim, label, short_host):
         print(label, output.splitlines()[-2], flush=True)
 
 
-def replay(netlist, model_dir, sram_model, short_host):
+def replay(netlist, model_dir, sram_model, short_host, fifo_exchange=False):
     payload = netlist.read_bytes()
     match = re.search(rb"(?m)^module\s+(tt_um_js_protocol_emulator(?:_resident_pin_rules)?)\s*\(", payload)
     if not match:
@@ -207,7 +228,7 @@ def replay(netlist, model_dir, sram_model, short_host):
     cells = functional_cell_models(model_stage, BUILD, strip_specify=True)
     define = f"-DRESIDENT_TOP={match[1].decode('ascii')}"
     sim = compile_bench("routed", [define, "-DFUNCTIONAL", local_netlist, *cells, *sram_model])
-    protocol_sweep(sim, "routed", short_host)
+    protocol_sweep(sim, "routed", short_host, fifo_exchange)
     stream_sweep(sim, "routed")
 
 
@@ -328,12 +349,16 @@ def main():
     parser.add_argument("--netlist", type=Path, help="replay the suite on a mapped or routed resident netlist")
     parser.add_argument("--cell-models", type=Path, help="CMOS5L standard-cell Verilog directory for replay")
     parser.add_argument("--short-host", action="store_true", help="enable and test 8-bit host frames")
+    parser.add_argument("--fifo-exchange", action="store_true", help="test Resident four-beat FIFO service")
     parser.add_argument("--native", action="store_true", help="use HDL tools on PATH")
     args = parser.parse_args()
     if args.cell_models and not args.netlist:
         parser.error("--cell-models requires --netlist")
     if args.netlist and bool(args.pdk_libs) == bool(args.cell_models):
         parser.error("use --netlist with either --pdk-libs or --cell-models")
+    if args.fifo_exchange:
+        args.short_host = True
+        BUILD /= "fifo-exchange"
     if args.native:
         HDL = []
     if args.short_host:
@@ -346,11 +371,13 @@ def main():
     sram_model = [models / name for name in MODELS]
     if args.netlist:
         cell_path = args.cell_models or args.pdk_libs / "sg13cmos5l_stdcell/verilog"
-        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.short_host)
+        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.short_host, args.fifo_exchange)
         return
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
     if args.short_host:
         prototype.insert(0, "-DTT_HOST_BYTE_FRAMES")
+    if args.fifo_exchange:
+        prototype.insert(0, "-DTT_HOST_FIFO_EXCHANGE")
     top = BUILD / "top-reactive.v"
     (ROOT / top).write_text((ROOT / WRAPPER).read_text()
                            .replace("candidate_core core", "reactive_candidate core", 1))
@@ -364,7 +391,7 @@ def main():
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
     for label, sources in (("portable", prototype), ("sram", [*prototype_sram, "-DFUNCTIONAL", *sram_model])):
         sim = compile_bench(label, sources)
-        protocol_sweep(sim, label, args.short_host)
+        protocol_sweep(sim, label, args.short_host, args.fifo_exchange)
         stream_sweep(sim, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
@@ -376,7 +403,7 @@ def main():
             sim = compile_bench(label, [netlist, "-DFUNCTIONAL", *models, *sram_model])
             is_incumbent = label == "incumbent-gates"
             if not is_incumbent:
-                protocol_sweep(sim, label, args.short_host)
+                protocol_sweep(sim, label, args.short_host, args.fifo_exchange)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)

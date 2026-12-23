@@ -20,6 +20,8 @@ def main():
     parser.add_argument("netlist", type=Path)
     parser.add_argument("cell_models", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--exchange", action="store_true", help="require the combined exchange at both rates")
+    parser.add_argument("--top", default="tt_um_js_protocol_emulator_resident_pin_rules")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -28,27 +30,27 @@ def main():
     cells = functional_cell_models(args.cell_models.resolve(), output, strip_specify=True)
     trace = output / "spi.hex"
     subprocess.run([sys.executable, str(BOARD / "generate_demos.py"), str(output / "resident_data.py"),
-                    "--spi-trace", str(trace)], check=True)
+                    "--spi-trace", str(trace)] + (["--exchange"] if args.exchange else []), check=True)
     program = output / "spi-program.txt"
     program.write_text("".join(f"{address:02x} {data:08x}\n"
                                for address, data in demo_data()["SPI_CONFIG"]))
     executable = output / "routed-board.vvp"
     subprocess.run(["iverilog", "-g2012", "-s", "tb_rules", "-DFUNCTIONAL",
-                    "-DRESIDENT_TOP=tt_um_js_protocol_emulator_resident_pin_rules",
+                    f"-DRESIDENT_TOP={args.top}",
                     "-o", str(executable), str(BOARD.parent / "tb_rules.sv"),
                     str(args.netlist.resolve()), *map(str, cells),
                     *(str(model_dir / name) for name in MODELS)], check=True)
     for name, half_ps in (("board-5mhz", 100000), ("board-7_5mhz", 66664)):
         result = subprocess.run(["vvp", str(executable), "+spi_mode=0", f"+spi_program={program}",
                                  "+spi_continuous", "+short_host", f"+spi_half_ps={half_ps}",
-                                 "+pad_ps=5000", f"+board_host={trace}"], timeout=90,
+                                 "+pad_ps=5000", f"+board_host={trace}"] + (["+exchange"] if args.exchange else []), timeout=90,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         (output / f"{name}.log").write_text(result.stdout)
         print(name, result.stdout.splitlines()[0], flush=True)
-        if half_ps == 100000:
+        if half_ps == 100000 or args.exchange:
             result.check_returncode()
             if "SPI STREAM PASS" not in result.stdout:
-                raise RuntimeError("5 MHz replay did not finish the 32-byte stream")
+                raise RuntimeError(f"{name} did not finish the 32-byte stream")
         elif result.returncode not in (0, 1) or (
                 "SPI STREAM PASS" not in result.stdout and "MISO=" not in result.stdout):
             raise RuntimeError("7.5 MHz replay did not report data or a pin mismatch")
