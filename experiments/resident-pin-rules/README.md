@@ -4,6 +4,31 @@ Two programmable lanes observe synchronized GPIO edges and timer expiry. Each la
 
 An edge takes priority when it coincides with a timer expiry. A lane with an outstanding miss counts any subsequent event as dropped, including events on the retirement clock. The lane resumes with the returned state. Program each reachable SRAM miss before starting. The SRAM data and resident rule payloads survive logic reset only when the chip remains powered. Reset clears rule valid bits and releases both outputs.
 
+## Autonomous response tables
+
+Resident can answer byte commands with a host-loaded 256-byte table or compute a running CRC. Both lanes can do this simultaneously using the existing 256 × 16 single-port SRAM. The first reply in each chip-select interval is a seed. Each subsequent byte returns the result of the preceding command. The SPI host can keep clocking with the programming link idle.
+
+After the seventh input bit, each lane requests the pair of possible responses from its 128-word SRAM bank. The last bit selects the low or high byte. At 7.5 MHz with a 60 MHz core there are eight core clocks between captures. The arbiter can give the other lane a turn during this interval. Deasserting CS abandons a partial command and restores the seed.
+
+| Mode | Reply calculation after a byte | Example |
+|---|---|---|
+| Response | `next = table[input]` | Return a programmable value for each command |
+| Feedback | `next = table[input ^ previous]` | Running CRC-8 with polynomial 0x07 and seed zero |
+
+Configure bit 12 of register 5 to enable lookup, bit 13 for feedback and bits 23–16 for the seed. Use enabled, MSB-first, unframed serial operation. A lookup lane reserves its half of the action SRAM and bypasses the RX and TX queues. All reachable pin events on that lane need resident rules. An unmatched event increments the dropped counter. A missing response pair at the eighth capture sets the TX underrun flag and selects 0xff. STOP clears the flag. Use the FIFO path for arbitrary full-duplex host data.
+
+With both lanes stopped, load the generated register writes, then write 1 to register 0 or 0x10 to start lane 0 or 1. Each new program replaces the selected lane’s previous SRAM content. Lane 0 uses SCK, MISO, MOSI and active-low CS on GPIO 0 through 3. Lane 1 uses GPIO 4 through 7 in the same order.
+
+```sh
+python3 experiments/resident-pin-rules/lookahead_program.py --crc8 --mode 0
+python3 experiments/resident-pin-rules/lookahead_program.py --table responses.bin --seed 0x96 --lane 1
+python3 experiments/resident-pin-rules/run.py --native --fifo-exchange --lookahead
+```
+
+The binary table contains one byte per index from 0 to 255. Send the ASCII bytes of `123456789` followed by one dummy byte with CS held low. With the CRC program the tenth reply is 0xf4. The dummy byte also updates the running CRC. Release CS to reset the accumulator.
+
+The portable and IHP SRAM models passed 266 continuous bytes at 7.5 MHz in all four SPI modes with 5 ns added each way. Each test exercises all 256 command values, sixteen arrival phases including short frames, and sixteen seven-bit aborts. A second lane either makes an ordinary SRAM request on every seventh capture or runs an independent CRC lookup at the same time. The CRC checker uses a bit-serial reference. The longest frame takes about 284 µs. Each trial checks both lanes’ counters and fault flags.
+
 ## Host programming
 
 Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00` and lane 1 uses `0x10`.
