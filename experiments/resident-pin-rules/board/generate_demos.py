@@ -8,12 +8,14 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from concurrent_program import i2c_uart_writes
 from spi_program import host_writes
+from lookahead_program import crc8_table, host_writes as lookup_writes
 from resident_frames import encode, stream_operations
 
 
 def demo_data():
     return {
         "SPI_CONFIG": host_writes(0),
+        "CRC_CONFIG": lookup_writes(0, crc8_table(), feedback=True),
         "SPI_TX": bytes((0x3B ^ index * 37) & 0xFF for index in range(32)),
         "SPI_RX": bytes((0xC7 ^ index * 73) & 0xFF for index in range(32)),
         "I2C_ADDRESS": 0x42,

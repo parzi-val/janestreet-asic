@@ -38,6 +38,24 @@ host = ResidentHost(tt)
 
 Use `host.close()` between trials and before changing the wiring or project. A transfer timeout also holds Resident in reset. Recreate the host and load the demo again after reset.
 
+## Single-board CRC demonstration
+
+Use a response-table build, the RP2350B and a fresh `ResidentHost` configured above. Disconnect external SPI or I²C controllers from GPIO 0–3 for this test. Generate `resident_data.py` from this checkout and copy it and `resident_selftest.py` to the board alongside the host files. The four-wire controller is on the same board, so a second Pico is optional.
+
+```python
+from resident_selftest import crc_selftest
+try:
+    crc_selftest(host)
+finally:
+    host.close()
+```
+
+The script loads the CRC table into lane 0, sends `123456789`, every possible byte and a dummy byte in one chip-select interval, and compares all 266 replies with a bitwise CRC calculation. The tenth reply must equal 0xf4. The controller uses PIO1 state machine 6, two DMA channels, GPIO 25 for SCK, 26 for MISO, 27 for MOSI and 28 for CS. The host programming link stays idle during the burst.
+
+Each bit uses 16 controller cycles at 120 MHz for a nominal 7.5 MHz SPI clock. The program checks the 4,256 clock edges and rejects controller FIFO stalls or target FIFO errors. A logic analyzer can verify the physical clock and pin timing. [RP2350 PIO register definitions](https://github.com/raspberrypi/pico-sdk/blob/2.2.0/src/rp2350/hardware_regs/include/hardware/regs/pio.h) · [MicroPython DMA](https://docs.micropython.org/en/latest/library/rp2.DMA.html)
+
+The MicroPython 1.24.1 assembler emitted ten instructions for this controller. A desktop test replayed the assembled timing and actual data stream against functional mapped gates with 5 ns pin delays and a modeled two-stage input synchronizer. The MicroPython Unix port checked the loader and CRC comparisons with peripheral stubs. Board measurements are pending.
+
 ## SPI stream and FIFO timing
 
 | Resident pin | RP2350B GPIO | Peer Pico pin | Direction |
