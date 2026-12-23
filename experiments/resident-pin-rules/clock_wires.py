@@ -18,6 +18,7 @@ def clock_load(netlist, spef, activity):
         outputs.add(re.search(r"\.X\((\w+)\)", pins)[1])
     if not outputs:
         raise ValueError("Expected a routed Resident clock tree")
+    dummy_loads = len(re.findall(r"\bclkload\d+\s*\(\.A\([^)]+\)\);", data.decode()))
     names, loads = {}, {}
     units = False
     with spef.open() as source:
@@ -41,7 +42,8 @@ def clock_load(netlist, spef, activity):
     for mode in ("fifo", "table"):
         counts = activity[mode]
         if (counts["clock_outputs"] != len(outputs) or counts["clock"] != 4358 * len(outputs)
-                or counts["clock"] + counts["other_cell"] != counts["cell"]):
+                or counts["dummy_loads"] != dummy_loads or counts["dummy_clock"] != 4358 * dummy_loads
+                or counts["clock"] + counts["dummy_clock"] + counts["other_cell"] != counts["cell"]):
             raise ValueError(f"Unexpected measurement window or buffer count for {mode}")
     return {"clock_buffers": len(outputs), "clock_wire_pf": round(sum(loads.values()), 6)}
 

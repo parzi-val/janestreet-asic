@@ -30,22 +30,23 @@ foreach pin [$clk getITerms] {
         lappend loads [list $x $y $pin]
     }
 }
-# Group the 16 first-level sinks into quadrants with equal buffer depth.
-if {[llength $loads] != 16} { error "Recheck clock grouping for this placement" }
+# Group the first-level sinks into quadrants with equal buffer depth.
+if {[llength $loads] ni {8 16}} { error "Recheck clock grouping for this placement" }
 set loads [lsort -integer -index 0 $loads]
-foreach half {0 8} {
-    set column [lsort -integer -index 1 [lrange $loads $half [expr {$half+7}]]]
-    foreach row {0 4} {
+set quarter [expr {[llength $loads]/4}]
+foreach half [list 0 [expr {2*$quarter}]] {
+    set column [lsort -integer -index 1 [lrange $loads $half [expr {$half+2*$quarter-1}]]]
+    foreach row [list 0 $quarter] {
         set x 0
         set y 0
         set group {}
-        foreach entry [lrange $column $row [expr {$row+3}]] {
+        foreach entry [lrange $column $row [expr {$row+$quarter-1}]] {
             lassign $entry px py pin
             incr x $px
             incr y $py
             lappend group $pin
         }
-        branch resident_clock_${half}_$row $clk $group [expr {$x/4}] [expr {$y/4}]
+        branch resident_clock_${half}_$row $clk $group [expr {$x/$quarter}] [expr {$y/$quarter}]
     }
 }
 

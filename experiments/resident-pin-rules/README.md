@@ -4,11 +4,15 @@ Two programmable lanes observe synchronized GPIO edges and timer expiry. Each la
 
 An edge takes priority when it coincides with a timer expiry. A lane with an outstanding miss counts any subsequent event as dropped, including events on the retirement clock. The lane resumes with the returned state. Program each reachable SRAM miss before starting. The SRAM data and resident rule payloads survive logic reset only when the chip remains powered. Reset clears rule valid bits and releases both outputs.
 
-## Buffered layout at 60 MHz
+## Recommended seven-sink layout at 60 MHz
+
+The [seven-sink layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten prechecks, the routed protocol suite and the RP2350 controller replay. It has zero fanout, capacitance and slew violations in all three corners and +5.982 ns setup and +0.106 ns hold slack. The same 8×4 footprint holds 0.180557 mm² of cells and SRAM. The clock power estimate fell 7.0% relative to the four-sink repair. The `--repair` export uses this setting. See the [board guide](board/README.md) for the pinned archive.
+
+## Earlier four-sink repair at 60 MHz
 
 The [buffered layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) at `1477f27` passed all ten prechecks, the routed pin suite and the assembled RP2350 CRC replay. Standard cells and SRAM occupy 0.181473 mm², up 3.94% from the original response-table layout. Worst setup and hold slack are +6.132 ns and +0.106 ns. All three corners report zero fanout, capacitance and slew violations. Routing, antenna and LVS checks are clean and both power rails are connected.
 
-The [first repair](https://github.com/parzi-val/janestreet-asic/actions/runs/51345478743) reduced the clock cluster size and enabled post-routing repair. One clock root still drove 16 loads, two SRAM outputs exceeded capacitance limits and two inputs exceeded slew limits. The second build splits the clock into four balanced branches and buffers SRAM data pins near the macro. The placement script checks the expected 16 loads and stops if a new clock tree requires regrouping.
+The [first repair](https://github.com/parzi-val/janestreet-asic/actions/runs/51345478743) reduced the clock cluster size and enabled post-routing repair. One clock root still drove 16 loads, two SRAM outputs exceeded capacitance limits and two inputs exceeded slew limits. The second build splits the clock into four balanced branches and buffers SRAM data pins near the macro. The placement script accepts eight or sixteen root loads and stops if a new clock tree requires regrouping.
 
 Use the manual **Resident electrical repair** workflow or add `--repair` to the Resident SRAM export with `--byte-frames --fifo-exchange`. The original layout remains reproducible without this flag. See the [board guide](board/README.md) for the pinned package and test commands.
 
@@ -270,15 +274,16 @@ These archived coverage rows predate the integrated pin suite above. [Coverage m
 
 ## Where the switching increase comes from
 
-All rows use the same 32-byte peer and measurement window described above. Each identified clock buffer output changed exactly 4,358 times in both tests. The change from 107 to 384 buffers adds 1,207,166 transitions. The other cell outputs changed **less** frequently after buffering, by 14.3% in FIFO mode and 14.7% in table mode. SRAM outputs remain separate.
+Each clock buffer and dummy load output changed exactly 4,358 times during the matched 32-byte window. The simulator counts outputs of clock balancing cells even when those pins have no routed net. These are shown separately. The last two activity columns exclude both classes of clock cells and the SRAM.
 
-| Layout | Clock buffers | Clock transitions | Other outputs, FIFO | Other outputs, table | Clock wires, pF | Clock power estimate, mW |
-|---|---:|---:|---:|---:|---:|---:|
-| [Original](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) | 107 | 466,306 | 505,150 | 480,531 | 3.248 | 1.426 |
-| [Smaller clusters](https://github.com/parzi-val/janestreet-asic/actions/runs/51345478743) | 380 | 1,656,040 | 432,244 | 409,737 | 3.788 | 3.203 |
-| [Buffered](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) | 384 | 1,673,472 | 432,702 | 409,789 | 3.858 | 3.231 |
+| Layout | Clock buffers | Clock transitions | Dummy transitions | Other FIFO | Other table | Clock wires, pF | Clock estimate, mW |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [Original](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) | 107 | 466,306 | 274,554 | 230,596 | 205,977 | 3.248 | 1.426 |
+| [First repair](https://github.com/parzi-val/janestreet-asic/actions/runs/51345478743) | 380 | 1,656,040 | 204,826 | 227,418 | 204,911 | 3.788 | 3.203 |
+| [Four sinks](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) | 384 | 1,673,472 | 204,826 | 227,876 | 204,963 | 3.858 | 3.231 |
+| [Seven sinks](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) | 290 | 1,263,820 | 605,762 | 227,886 | 205,091 | 3.769 | 3.004 |
 
-The largest increase came from shrinking clock clusters during the first repair. The final root split added just four clock buffers. The SPEF wire loads omit sink pin capacitance. Power estimates use the Clock group total in the workflow's post-route typical-corner `power.rpt` at 1.20 V and 25 °C. That report uses the flow's activity assumptions independently of our SPI traces. It provides a comparison of clock trees. Physical power and energy per byte remain unmeasured.
+Moving from four to seven sinks removes 94 clock buffers while adding 92 dummy loads. Raw simulated output counts therefore change little. The estimated clock power falls by 0.227 mW. The SPEF wire loads omit sink pin capacitance. Power estimates use the Clock group total in the workflow's post-route typical-corner `power.rpt` at 1.20 V and 25 °C. That report uses the flow's activity assumptions independently of our SPI traces. It provides a comparison of clock trees. Physical power and energy per byte remain unmeasured.
 
 After running `compare_spi.py`, supply the matching routed Verilog and nominal SPEF from the same submission. The script checks the netlist hash, named buffer count, measurement window and SPEF coverage. Clock classification uses OpenROAD's `clkbuf_` and the custom `resident_clock_` instance prefixes.
 
