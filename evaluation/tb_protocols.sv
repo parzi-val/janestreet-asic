@@ -21,6 +21,7 @@ module tb_protocols;
     tri1 [7:0] pins;
     reg [7:0] peer_value = 0, peer_oe = 0;
     bit check_i2c_target, check_i2c_high, high_sda;
+    bit check_presence, require_dq_released;
     genvar g;
     generate for (g = 0; g < 8; g = g + 1) begin : pads
         assign pins[g] = oe[g] ? out[g] : 1'bz;
@@ -34,6 +35,12 @@ module tb_protocols;
     always @(pins[1])
         if (check_i2c_high && pins[1] !== high_sda)
             $fatal(1, "Target SDA moved during SCL high");
+    always @(out[6] or oe[6]) begin
+        if (check_presence && oe[6] === 1 && out[6] !== 0)
+            $fatal(1, "1-Wire target drives DQ high");
+        if (require_dq_released && oe[6] !== 0)
+            $fatal(1, "1-Wire target drove DQ after a short reset");
+    end
 
     `PROTOCOL_TOP dut (
         .clk(clk), .rst_n(rst_n), .ena(ena), .ui_in(ui), .uo_out(uo),
@@ -217,6 +224,42 @@ module tb_protocols;
             end
         join
         expect_no_fault();
+    endtask
+
+    task automatic onewire_presence;
+        localparam integer MODEL_US = (CLOCK_HZ / 1_000_000) * TICK_NS;
+        time reset_end, presence_start, start_delay, pulse_width;
+
+        check_presence = 1;
+        write_reg(CONTROL, 1);
+        #(5 * MODEL_US);
+        peer_oe[6] = 1;
+        #(100 * MODEL_US);
+        require_dq_released = 1;
+        peer_oe[6] = 0;
+        #(550 * MODEL_US);
+        require_dq_released = 0;
+
+        for (integer attempt = 0; attempt < 2; attempt++) begin
+            peer_oe[6] = 1;
+            #((attempt == 0 ? 480 : 600) * MODEL_US);
+            peer_oe[6] = 0;
+            reset_end = $time;
+            #1;
+            if (pins[6] !== 1 || oe[6] !== 0)
+                $fatal(1, "1-Wire target drove before the presence window");
+            wait (pins[6] === 0);
+            presence_start = $time;
+            wait (pins[6] === 1);
+            start_delay = presence_start - reset_end;
+            pulse_width = $time - presence_start;
+            if (start_delay < 15*MODEL_US || start_delay > 60*MODEL_US ||
+                pulse_width < 60*MODEL_US || pulse_width > 240*MODEL_US)
+                $fatal(1, "1-Wire presence delay=%0t width=%0t", start_delay, pulse_width);
+            $display("METRIC onewire delay_us=%0.3f width_us=%0.3f",
+                     real'(start_delay) / MODEL_US, real'(pulse_width) / MODEL_US);
+            #(40 * MODEL_US);
+        end
     endtask
 
     task automatic uart_tx_wire(input [7:0] expected);
@@ -534,6 +577,8 @@ module tb_protocols;
             write_reg(CONTROL, 1);
             i2c_target_transaction(trial == "i2c_target_read" ? 8'h85 :
                                    trial == "i2c_target_write" ? 8'h84 : 8'h87);
+        end else if (trial == "onewire_presence") begin
+            onewire_presence();
         end else if (trial == "uart_tx") begin
             write_reg(TX, 8'hd2);
             fork
@@ -583,7 +628,7 @@ module tb_protocols;
     end
 
     initial begin
-        #1_000_000;
+        #2_000_000;
         $fatal(1, "Trial %s timed out (pins=%x GPIO OE=%x)", trial, pins, oe);
     end
 endmodule
