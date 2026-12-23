@@ -1,0 +1,78 @@
+name: Resident response table layout
+
+on:
+  push:
+    branches: [test/resident-lookahead-layout]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gds:
+    name: Harden the Resident with autonomous SPI response tables
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Stage the 60 MHz SRAM project
+        run: |
+          python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
+          mv docs "$RUNNER_TEMP/repo-docs"
+          cp -a "$RUNNER_TEMP/tinytapeout/." .
+      - name: Build GDS
+        uses: TinyTapeout/tt-gds-action@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
+        with:
+          pdk: ihp-sg13cmos5l
+          librelane-version: 3.1.0.dev4
+          tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
+  precheck:
+    name: Tiny Tapeout precheck
+    needs: gds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: TinyTapeout/tt-gds-action/precheck@715292c32fb10dbb8efe8e4378e66828e6977c05 # ttihp27a
+        with:
+          tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
+
+  replay:
+    name: Replay protocol tests on the routed netlist
+    needs: gds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: tt_submission
+          path: build/submission
+      - name: Fetch functional cell models for the artifact's PDK revision
+        shell: bash
+        run: |
+          revision=$(jq -er '.PDK_VERSION' build/submission/tt_submission/pdk.json)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          models="https://raw.githubusercontent.com/IHP-GmbH/IHP-Open-PDK/$revision/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog"
+          mkdir -p build/pdk-cells
+          for file in sg13cmos5l_stdcell.v sg13cmos5l_udp.v; do
+            curl --fail --silent --show-error --location --retry 3 --max-time 30 "$models/$file" -o "build/pdk-cells/$file"
+          done
+      - name: Build HDL tool image
+        run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+      - name: Replay the full resident pin suite
+        shell: bash
+        run: |
+          python3 experiments/resident-pin-rules/run.py \
+            --fifo-exchange --lookahead --netlist build/submission/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
+            --cell-models build/pdk-cells | tee build/routed-replay.log
+      - name: Upload routed replay logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: resident-routed-replay
+          path: |
+            build/routed-replay.log
+            build/resident-pin-rules/lookahead/fifo-exchange/short-host/replay/*.log
+          if-no-files-found: ignore
