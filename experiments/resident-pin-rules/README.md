@@ -95,6 +95,34 @@ The packaged netlist passed the 7.5 MHz byte-frame and 4.29 MHz full-width strea
 
 The [RP2350 board guide](board/README.md) includes the FIFO benchmark, exact release provenance and the SPI and concurrent I²C/UART fixtures. The routed board-host model passed continuous SPI at 5 MHz and failed at 7.5 MHz. Physical board measurements are pending.
 
+### Four-beat FIFO exchange experiment
+
+At 7.5 MHz a peer supplies one byte every 1.067 µs. Servicing two individually addressed byte frames needs ten request toggles. The new operation returns RX data during the TX write and encodes the lane directly in the opcode. A readiness check and two data nibbles complete the four-beat transfer. The first four TX bytes are preloaded and the last four RX bytes still use ordinary byte reads.
+
+| Mode 0, 32 bytes each way | Separate byte frames | Combined exchange |
+|---|---:|---:|
+| Host beats during the stream | 300 | 132 |
+| Longest paired service at 5 MHz | 1.525 µs | 0.625 µs |
+| 7.5 MHz with modeled RP2350 host | MISO mismatch | Pass, 0.625 µs longest pair |
+| Mapped logic + one SRAM | 0.121283 mm² | 0.121905 mm² |
+
+These are deterministic functional simulations with the updated host model. It counts synchronized SCK edges, waits for the previous byte interrupt to clear and times service from the eighth falling edge to the final reply sample. The earlier 1.49 µs estimate used a testbench byte counter and a different timing origin. The paired tests use 5 ns delay on each pin path, a 60 MHz chip, a nominal 120 MHz host and a continuous mode-0 peer. All 32 bytes in each direction, 512 clock edges, empty queues and clear FIFO fault flags must agree. The pair timing excludes four drain-only reads. At 7.5 MHz the longest service including the drains was 0.776 µs.
+
+A second 7.5 MHz trial offset the host clock by 4.1 ns and inserted three RP2350 clock cycles before each host beat. The longest pair took 0.729 µs, and the longest service including drains took 0.913 µs. The injected stalls exercise one contention scenario. Actual DMA delays and board signal timing still need measurement.
+
+Both RTL memory models and the zero-delay IHP mapped netlist reproduced the 5 and 7.5 MHz comparison. Using the old commands on the exchange-capable chip reproduced the 7.5 MHz failure. Both lanes passed empty-RX, full-TX, interrupted and completed exchange checks. The first mapped build exposed an unknown counter bit after synchronous reset. Directly resetting the host nibble counter from the synchronized reset signal cleared it.
+
+Yosys 0.72 and ABC used the same typical CMOS5L libraries, 16.667 ns target and direct counter reset on each side of the area comparison. The exchange added 622 µm² of standard cells, about 0.51% including the 28,127 µm² SRAM. Separate placement, routing, timing, Tiny Tapeout precheck and physical board measurements are pending for this revision. The earlier prechecked layout only supports the separate commands.
+
+Run the exchange suite or stage the experiment for hardening from the repository root.
+
+```sh
+python3 experiments/resident-pin-rules/run.py --native --fifo-exchange
+python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange
+```
+
+For a synthesized build, add `--netlist PATH --cell-models DIR` to the first command. To compare both service methods on one mapped chip, run `board/replay_board.py NETLIST CELL_MODELS OUTPUT --top tt_um_js_protocol_emulator` with and without `--exchange` using separate output directories. The baseline records a 7.5 MHz MISO mismatch as a diagnostic. Exchange mode requires both rates to pass. [Host protocol](../../shared/host.md#optional-resident-fifo-exchange) · [Board setup](board/README.md)
+
 ## UART, I²C, and 1-Wire demos
 
 Load a register program while the relevant lanes are stopped. The examples expect a 60 MHz core clock.

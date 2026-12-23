@@ -21,3 +21,18 @@ The dual PIO implementation uses `0x10` as the base for the second lane. Candida
 ## Optional byte transfers
 
 Build with `TT_HOST_BYTE_FRAMES` to add opcode `2` for an 8-bit read and opcode `3` for an 8-bit write. These use the same two address nibbles, followed by two data nibbles in low-to-high order. The byte write zero-extends the value and commits on the second data beat. The byte read returns the low eight bits of the addressed register and performs its read side effect on the first data beat. Use the full-width opcodes for accesses that need the upper bits. Both frame widths use the same request and ACK timing and can be interleaved.
+
+## Optional Resident FIFO exchange
+
+With both `TT_HOST_BYTE_FRAMES` and `TT_HOST_FIFO_EXCHANGE`, Resident supports a four-beat full-duplex service operation. Request setup, ACK and nibble order follow the host link above.
+
+| Beat | Host nibble | Reply |
+|---|---|---|
+| 1, START high | `4` for lane 0 or `5` for lane 1 | Zero |
+| 2 | Zero | One if RX contains a byte and TX has room, otherwise zero |
+| 3 | Low half of the new TX byte | Low half of the oldest RX byte when ready |
+| 4 | High half of the new TX byte | High half of the oldest RX byte when ready |
+
+The readiness decision is latched at beat 2. Only the host can consume RX or add TX, so the peer cannot take the reserved byte or slot. When ready, beat 4 pops RX and pushes TX together. A replacement START before beat 4 abandons the operation without either effect. A zero readiness reply also leaves both queues alone for this operation. Ignore its data replies. Use ordinary register access for initial fills and final drains.
+
+The host can request one transfer with `host.exchange((fifo_exchange(0x43, lane=0),))` using `fifo_exchange` from `resident_frames`. The decoder raises an error for a rejected exchange. DMA processes a complete batch before the decoder sees the result, so earlier and later successful transfers in that batch can still have effects. Restart the demo from reset after a failed batch.

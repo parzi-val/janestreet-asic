@@ -53,6 +53,12 @@ Use `host.close()` between trials and before changing the wiring or project. A t
 4. To measure FIFO service, start with a fresh host and rerun `prepare_spi(host)`. Run `exchange_spi(peer, 4)` and then `time_fifo_refill(host)` on the Tiny Tapeout board. The benchmark times four actual RX pops and TX pushes in one DMA batch, checks both FIFO levels and the received data, and reports aggregate wall time at microsecond resolution. Run repeated fresh trials for stable readings.
 5. With the lanes stopped, `time_frames(host)` measures 128 write/read pairs at both frame widths using the lane 1 timer register. This exposes the host-link cost separately from the four-pair FIFO benchmark.
 
+### Experimental four-beat hardware
+
+The prechecked `1d7e10a` layout uses the default byte-frame commands. On a DUT built with `--byte-frames --fifo-exchange`, repeat the same mode-0 test with `stream_spi(host, exchange=True)` and `peer = spi_peer(7_500_000)`. The matching four-pair benchmark is `time_fifo_refill(host, exchange=True)`. These switches require the experimental hardware. The exchange passed the 7.5 MHz host model at the RTL and mapped stages.
+
+For continuous throughput, capture CS, SCK, request and ACK together. Verify that all 31 byte boundaries have the same rising-edge spacing as the 224 within-byte intervals, nominally 133.33 ns at 7.5 MHz. Report any inter-byte gaps separately. The four-pair timer measures the aggregate time after the peer stops. Live timing needs the capture because the watcher can miss SCK edges if its previous interrupt blocks for too long.
+
 ## Addressed I²C during UART transmit
 
 | Resident pin | RP2350B GPIO | Peer Pico pin | Function |
