@@ -59,6 +59,9 @@ def simulate(candidate, clocks, hdl, build, sources, label, top=TOP):
             trials.append((ROOT / "evaluation/programs" / f"{candidate}_pulse.asm", "pulse", options))
         if candidate == "shifter":
             trials.append((ROOT / "evaluation/programs/shifter_framed.asm", "framed", ()))
+            target = ROOT / EXPERIMENTS / "shifter/examples/i2c_target_read.asm"
+            trials.extend((target, trial, ()) for trial in
+                          ("i2c_target_read", "i2c_target_nack", "i2c_target_write"))
         for assembly, trial, options in trials:
             fixture = assembly.stem
             image = clock_dir / f"{fixture}.hex"

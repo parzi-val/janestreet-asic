@@ -89,7 +89,7 @@ The SRAM tests use the IHP functional models under `build/physical-pdk/ihp-sg13c
 
 ## Shared coverage results
 
-The portable and IHP SRAM-backed simulations passed 11 coverage rows each. They passed UART TX/RX, all four SPI controller modes, I²C controller read, stretch and NACK, adaptive serial and packet-loss reporting, and the 1-Wire wire and stock-driver cases. They also passed 1-Wire presence during SPI, DallasTemperature failure and retry tests, the stock-driver I²C target during SPI, RC-5, and low-speed USB IN-to-NAK. SPI target streaming remains unported for this design. [Coverage matrix](../evaluation/README.md#recorded-results)
+The portable and IHP SRAM-backed simulations passed all 12 coverage rows. They passed UART TX/RX, SPI controller modes 0–3, I²C controller read, stretch and NACK, adaptive serial, and the 1-Wire wire and stock-driver cases. They also passed concurrent 1-Wire and SPI, DallasTemperature retries, the stock-driver I²C target during SPI, RC-5, and low-speed USB IN-to-NAK. The shared shifter firmware added 32-byte SPI target streaming at 2 MHz in all four modes, with a 60 MHz core clock and modeled pin delays. [Coverage matrix](../evaluation/README.md#recorded-results)
 
 ## Physical verification
 

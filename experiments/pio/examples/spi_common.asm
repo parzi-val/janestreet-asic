@@ -38,4 +38,8 @@ bit:
     jmp next, y--
     delay HALF
     set DRIVE, 8 | CPOL, DRIVE
+.if RUN_ONCE
+    halt
+.else
     jmp idle
+.endif

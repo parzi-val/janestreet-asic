@@ -12,22 +12,28 @@ The report goes to `build/protocol-coverage/results.md` and `results.json`, with
 
 ## Recorded results
 
-PIO, PRU and timer/shifter produced the same shared coverage, shown in one column. Both reactive program stores passed the same scenarios. Both resident-rule variants passed the SPI target fixture. The individual candidate pages retain their architecture-specific benchmarks.
+| Scenario | PIO | Timer/shifter | PRU | Reactive portable and IHP SRAM | Resident rules, both host formats |
+| --- | --- | --- | --- | --- | --- |
+| UART TX/RX | Pass | Pass | Pass | Pass | Unported |
+| SPI controller modes 0–3 | Pass | Pass | Pass | Pass | Unported |
+| I²C controller read, stretch and NACK | Pass | Pass | Pass | Pass | Unported |
+| SPI target streaming | Pass | Pass | Pass | Pass | Pass |
+| Adaptive serial and packet-loss reports | Unported | Unported | Unported | Pass | Unported |
+| 1-Wire sensor and checksum cases | Unported | Unported | Unported | Pass | Unported |
+| 1-Wire presence during SPI | Pass | Unported | Unported | Pass | Unported |
+| Stock Arduino OneWire driver | Unported | Unported | Pass | Pass | Unported |
+| DallasTemperature CRC, silence and retries | Unported | Unported | Unported | Pass | Unported |
+| MCP9808 target, injected NACK and concurrent SPI | Unported | Unported | Unported | Pass | Unported |
+| RC-5 holdout | Unported | Unported | Unported | Pass | Unported |
+| Low-speed USB IN-to-NAK | Unported | Unported | Unported | Pass | Unported |
 
-| Scenario | PIO, PRU and timer/shifter | Reactive portable and IHP SRAM | Resident rules, both host formats |
-|---|---|---|---|
-| UART TX/RX | Pass | Pass | Unported |
-| SPI controller modes 0–3 | Pass | Pass | Unported |
-| I²C controller read, stretch and NACK | Pass | Pass | Unported |
-| SPI target streaming | Unported | Unported | Pass |
-| Adaptive serial and packet-loss reports | Unported | Pass | Unported |
-| 1-Wire sensor and checksum cases | Unported | Pass | Unported |
-| 1-Wire presence during SPI | Unported | Pass | Unported |
-| Stock Arduino OneWire driver | Unported | Pass | Unported |
-| DallasTemperature CRC, silence and retries | Unported | Pass | Unported |
-| MCP9808 target, injected NACK and concurrent SPI | Unported | Pass | Unported |
-| RC-5 holdout | Unported | Pass | Unported |
-| Low-speed USB IN-to-NAK | Unported | Pass | Unported |
+The SPI target fixture uses the same 32-byte stream, FIFO servicing, and modeled 5 ns pad delay in each direction. All four modes passed the 16-phase sweep on PIO, PRU, standalone shifter, and both reactive program stores at about 2 MHz SCK. With a 60 MHz core clock, the fixture gives PIO six clocks from CS to the first SCK edge, PRU eight, and the shifter or reactive design 15. The resident layouts verified 4.29 MHz and 7.5 MHz respectively with six clocks of select setup on the same streaming peer. The shifter port is calibrated to the peer rate, and the new firmware fixtures use frames of a configured length.
+
+### Remaining ports
+
+- The resident-rule design assigns one driven pin per lane. The SPI controller fixture requires independent SCK, MOSI and CS outputs. Porting that controller requires additional output control in the resident RTL. [Resident pin rules](../experiments/resident-pin-rules/README.md)
+- The standalone shifter executes one timed transfer at a time. The concurrent SPI and sensor fixtures require an independent responder, which the reactive design provides. [Shifter instruction set](../experiments/shifter/README.md#instruction-encoding) · [Reactive design](../reactive/README.md)
+- The PRU port handles the stock OneWire wire transaction and both checksum cases. The DallasTemperature fixture separately checks per-read reports after the wire traffic, addressed sensor commands and selectable retry faults. That needs additional firmware, with a way to retain the reports through the PRU’s four-byte receive FIFO. The PIO presence-pulse fixture now passes during SPI. Full sensor replies and driver fault reports still need PIO firmware. [DallasTemperature fixture](../experiments/third-read-fault/README.md)
 
 ## Add an experiment
 
@@ -35,6 +41,7 @@ Port the demo firmware to the candidate's ISA and preserve the same peer, wire v
 
 | Coverage | Shared fixture |
 |---|---|
+| SPI target streaming | [Shared streaming peer](../experiments/resident-pin-rules/tb_rules.sv) and [firmware runner](spi_target.py) |
 | UART, SPI controller, I²C controller | [Baseline pin bench](tb_protocols.sv) and [runner](run.py) |
 | Adaptive receive, 1-Wire wire traffic and concurrent SPI | [Reactive pin bench](../reactive/tests/tb_reactive.sv) |
 | Stock OneWire and DallasTemperature driver | [Simulated Arduino board](../reactive/tests/arduino/board.cpp) and [DallasTemperature peer](../experiments/third-read-fault/dallas_peer.cpp) |
@@ -43,7 +50,7 @@ Port the demo firmware to the candidate's ISA and preserve the same peer, wire v
 
 The I²C target, RC-5, USB, and reactive pin benches accept `REACTIVE_TOP` to select a compatible Tiny Tapeout top. Their default `write_reg` and `read_reg` tasks target the reactive host map. Define `DEMO_HOST_ADAPTER` as a quoted include path to supply those two tasks. They can translate each logical fixture access using `raw_write_reg` and `raw_read_reg` over the shared nibble handshake. The Arduino peer can use the same unchanged driver with a different DUT file list by setting `DEMO_RTL_FILELIST` for `build_peer.sh`. Define `DEMO_BOARD_ADAPTER` in the C++ flags to supply `Board::program` and `Board::read_register` in namespace `sensor_sim`. The supplied methods can use `write_register` and `read_raw_register` for actual host transactions.
 
-Register the command and pass evidence in `experiments/<name>/coverage.json`. Additional profiles in the same directory can use `coverage-*.json`. The evaluator discovers these files and accepts `--adapter FILE` for a profile outside those locations. Each command is an argument list run from the repo root. The keys under `passes` are the identifiers listed by `coverage.py --help`. Each pair is a regular expression and the exact expected match count. Unlisted cases remain `UNPORTED`.
+Register the command and pass evidence in `experiments/<name>/coverage.json`. Additional profiles in the same directory can use `coverage-*.json`. The evaluator discovers these files and accepts `--adapter FILE` for a profile outside those locations. Each command is an argument list run from the repo root. The keys under `passes` are the identifiers listed by `coverage.py --help`. Each pair is a regular expression and the exact expected match count. A manifest can add suites to an existing profile by matching its name. The runner rejects duplicate suite names and coverage rows within that profile. Unlisted cases remain `UNPORTED`.
 
 ```json
 {

@@ -1,0 +1,30 @@
+; The runner sets the clock levels, phase and frame length.
+; SCK=0 MISO=1 MOSI=2 CSn=3.
+.equ CPHA, {cpha}
+.equ FRAME_BYTES, {frame_bytes}
+select:
+    mov osr, zero, left1
+    wait 3, low
+    out 1, right, 0, oe
+    sety FRAME_BYTES
+byte:
+    pull
+    setx 8
+bit:
+.if CPHA
+    wait 0, {leading}
+    out 1, left, 7
+    wait 0, {trailing}
+    in 2, left, 0
+.else
+    out 1, left, 7
+    wait 0, {leading}
+    in 2, left, 0
+    wait 0, {trailing}
+.endif
+    jmp bit, x--
+    push
+    jmp byte, y--
+    wait 3, high
+    set 2, 0, 0
+    jmp select
