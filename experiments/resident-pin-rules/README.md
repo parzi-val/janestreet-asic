@@ -211,3 +211,22 @@ python3 experiments/resident-pin-rules/run.py \
 For replay, `--cell-models` can point directly to the standard-cell Verilog directory. Use `--native` when the HDL tools are on PATH.
 
 The runner uses the two pinned SRAM functional models from protocol CI, and writes logs, mapped netlists and waveform traces under `build/resident-pin-rules/`.
+
+## Same-wire SPI comparison
+
+Use the response-table [routed netlist](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589), its standard-cell models and Icarus Verilog. Both modes run on the same chip. The 32 commands are distinct, so the table can reproduce the FIFO reply sequence with a seed and one entry per preceding command. Only FIFO mode also delivers the received bytes to the host.
+
+```sh
+python3 experiments/resident-pin-rules/compare_spi.py \
+  /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
+  /path/to/pdk-cells build/spi-comparison
+```
+
+| Mode 0 at 7.5 MHz | Setup beats | Live service beats | Cell output changes | SRAM output bit changes |
+|---|---:|---:|---:|---:|
+| Four-beat exchange | 64 | 132 | 971,456 | 0 |
+| Autonomous table | 1,540 | 0 | 946,837 | 216 |
+
+Each beat is one request/acknowledgment on the programming link. Setup includes the four initial FIFO bytes or the full table load. The common start, status and stop operations are excluded. At these frame widths a continuous N-byte FIFO stream for N ≥ 4 needs 64 + 4(N − 4) + 20 beats including setup and the four final reads. The two paths tie at 368 bytes. This is a host traffic calculation. It assumes a fixed table and does not establish a measured throughput or energy crossover.
+
+The test checks 512 SPI edges, every reply byte and FIFO status with 5 ns added in each direction. Switching is measured from chip selection to 2 µs after the five-cycle deselect check, including the final FIFO drain. Counts are known-to-known bit changes on distinct functional gate outputs and include clock buffers. The table cuts cell output changes by 2.53% in this window. Configuration, internal SRAM activity, wire capacitance, glitches and RP2350 energy are outside the measurement.
