@@ -115,7 +115,9 @@ class ResidentHost:
     def prepare(self, operations):
         """Compile a batch for repeated execution or timing."""
         words, reads, final_request = encode(operations, self.request)
-        return words, reads, array("I", [0]) * len(words), self.request, final_request
+        # MicroPython arrays support raw byte initialization and lack repetition.
+        samples = array("I", bytes(4 * len(words)))
+        return words, reads, samples, self.request, final_request
 
     def transfer(self, batch, timeout_ms=1000):
         """Execute a prepared batch and measure trigger-to-final-reply wall time."""
