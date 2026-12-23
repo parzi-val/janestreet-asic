@@ -21,7 +21,11 @@ Area is the sum of mapped IHP standard cells including the host wrapper. The tim
 
 The Tiny Tapeout support tool accepted all three 8×4 configurations and their top-level ports. The mapped-gate simulations use the IHP logical models with a local zero-delay alias for timing-check outputs that Icarus does not drive. The three-way comparison covers pre-layout behavior. The original shifter also has a [routed 60 MHz layout and verification report](docs/shifter-signoff.md).
 
-## Current submission candidate
+## Current lead
+
+[Resident Lookahead](experiments/resident-pin-rules/README.md) has two programmable lanes sharing one SRAM. A lane can stream arbitrary data through FIFOs or use a programmable table to answer SPI commands and calculate a running CRC. The [60 MHz layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) passed all ten Tiny Tapeout prechecks. Functional routed tests passed 266 continuous bytes at 7.5 MHz without host service. The layout still reported 88 fanout and six capacitance violations. Physical board measurements are pending. See the [single-board demo](experiments/resident-pin-rules/board/README.md).
+
+## Reactive candidate
 
 The [reactive candidate](reactive/README.md) keeps the shifter and adds a programmable edge and deadline engine. It can run a timing-sensitive target on separate GPIOs while the shifter handles a steady transfer. Its serial example reacquires bit timing after a rate change, rejects malformed and corrupt frames, and reports gaps in verified packet sequence numbers. The 1-Wire example lets an unchanged driver exercise both a nominal DS18B20 transaction and a deliberately wrong checksum.
 

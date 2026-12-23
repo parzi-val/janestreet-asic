@@ -9,16 +9,39 @@ module tb_rules;
     reg clk = 0, rst_n = 0, measure = 0;
     always #(TICK/2) clk = !clk;
     reg [7:0] ui = 0, gpio = 0;
-    bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
-    bit uart_tx_active;
     integer pad_ps = 0;
     wire [7:0] uo, out, oe, input_pads, output_pads, enable_pads;
+    bit model_board_host;
+    reg rp_clk = 0;
+    reg [3:0] spi_meta, spi_sync;
+    bit byte_irq, irq_taken;
+    integer board_stall = 0, rp_phase = 0;
+    reg [4:0] board_meta, board_reply;
+    wire [7:0] board_ui;
+    wire [4:0] board_uo;
+    initial begin
+        wait (model_board_host);
+        if ($value$plusargs("rp_phase=%d", rp_phase)) #(rp_phase);
+        forever #4167 rp_clk = !rp_clk;
+    end
+    assign #(pad_ps) board_ui = ui;
+    assign #(pad_ps) board_uo = uo[4:0];
+    always @(posedge rp_clk) begin
+        spi_meta <= gpio[3:0];
+        spi_sync <= spi_meta;
+        board_meta <= board_uo;
+        board_reply <= board_meta;
+    end
+    bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
+    bit uart_tx_active, mirror_spi;
+    // A second target can listen to the same command and drive a separate reply.
+    wire [3:0] upper_inputs = mirror_spi ? {gpio[3], gpio[2], 1'b0, gpio[0]} : gpio[7:4];
     tri1 dq, sda;
     assign dq = gpio[0] ? 1'bz : 1'b0;
     assign dq = enable_pads[0] ? output_pads[0] : 1'bz;
     assign sda = gpio[1] ? 1'bz : 1'b0;
     assign sda = enable_pads[1] ? output_pads[1] : 1'bz;
-    assign #(pad_ps) input_pads = {gpio[7:2], use_i2c_bus ? sda : gpio[1],
+    assign #(pad_ps) input_pads = {upper_inputs, gpio[3:2], use_i2c_bus ? sda : gpio[1],
                                    use_onewire_bus ? dq : gpio[0]};
     assign #(pad_ps) output_pads = out;
     assign #(pad_ps) enable_pads = oe;
@@ -36,7 +59,7 @@ module tb_rules;
             $fatal(1, "I2C target released ACK while SCL was high");
 
     `RESIDENT_TOP dut (
-        .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
+        .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(model_board_host ? board_ui : ui), .uo_out(uo),
         .uio_in(input_pads), .uio_out(out), .uio_oe(oe)
     );
 
@@ -399,6 +422,104 @@ module tb_rules;
                  mode, half_ps, pad_ps, min_setup);
     endtask
 
+    // Independent serial CRC reference. The DUT indexes a byte table instead.
+    function automatic [7:0] update_crc(input [7:0] previous, data);
+        reg [7:0] crc;
+        crc = previous;
+        for (integer i = 7; i >= 0; i--)
+            crc = {crc[6:0], 1'b0} ^ ((crc[7] ^ data[i]) ? 8'h07 : 8'h00);
+        update_crc = crc;
+    endfunction
+
+    function automatic [7:0] command_byte(input integer index);
+        // Follow the 123456789 check vector with all 256 command values.
+        command_byte = index < 9 ? 8'h31 + index : index - 9;
+    endfunction
+
+    task automatic lookup_frame(input integer mode, half_ps, phase, bits);
+        reg [7:0] data, following, expected, crc;
+        reg next_mosi;
+        expected = 8'h96;
+        crc = 0;
+        @(posedge clk);
+        #(phase);
+        gpio[2] = 0;
+        gpio[3] = 0;
+        #(6*TICK);
+        for (integer n = 0; n < bits; n++) begin
+            integer i;
+            i = 7 - (n % 8);
+            data = command_byte(n / 8);
+            following = command_byte(n / 8 + 1);
+            next_mosi = i == 0 ? following[7] : data[i-1];
+            // In the single-target case every seventh capture collides with
+            // an ordinary SRAM miss. Each lane must get its own response.
+            if (i == 1 && !mirror_spi && !mode[0]) gpio[4] = !gpio[4];
+            if (mode[0]) begin
+                gpio[2] = data[i];
+                gpio[0] = !mode[1];
+                #(half_ps);
+                if (i == 1 && !mirror_spi) gpio[4] = !gpio[4];
+            end
+            sample_miso(n, mode, phase, expected[i]);
+            if (mirror_spi && (enable_pads[5] !== 1 || output_pads[5] !== crc[i]))
+                $fatal(1, "CRC mismatch mode=%0d bit=%0d expected=%b got=%b",
+                       mode, n, crc[i], output_pads[5]);
+            gpio[0] = mode[0] ? mode[1] : !mode[1];
+            #(half_ps);
+            if (!mode[0]) begin
+                gpio[0] = mode[1];
+                gpio[2] = next_mosi;
+                #(half_ps);
+            end
+            if (i == 0) begin
+                if (!mirror_spi && (enable_pads[5] !== 1 || output_pads[5] !== gpio[4]))
+                    $fatal(1, "Lost competing lane action at bit %0d", n);
+                expected = (data * 73 + 19) ^ 8'ha5;
+                crc = update_crc(crc, data);
+                if (n == 71 && crc !== 8'hf4) $fatal(1, "CRC check vector mismatch");
+            end
+        end
+        deselect_spi();
+        if (mirror_spi && enable_pads[5] !== 0)
+            $fatal(1, "CRC lane drove output after deselection");
+    endtask
+
+    task automatic lookahead_test(input integer mode, half_ps);
+        integer edges, requests, count;
+        mirror_spi = $test$plusargs("dual_lookup");
+        gpio[0] = mode[1];
+        gpio[3] = 1;
+        load_spi_rules();
+        if (!mirror_spi) begin
+            write_reg(8'h12, 32'h0c);
+            write_reg(8'h20, 32'ha0);
+            write_reg(8'h21, 32'h60); // GPIO4 rising drives GPIO5 high.
+            write_reg(8'h20, 32'hc0);
+            write_reg(8'h21, 32'h40);
+        end
+        write_reg(8'h10, 1);
+        write_reg(8'h00, 1);
+        edges = 0;
+        requests = 0;
+        for (integer phase = 0; phase < 16; phase++) begin
+            // Abort immediately after a prefetched prefix. Next CS must restart.
+            lookup_frame(mode, half_ps, 50 + phase*TICK/16, 7);
+            count = phase == 0 ? 266 : 11;
+            lookup_frame(mode, half_ps, 50 + phase*TICK/16, count*8);
+            edges = edges + 14 + count*16;
+            requests = requests + count + 1;
+        end
+        expect_reg(8'h04, edges);
+        expect_reg(8'h14, mirror_spi ? edges : requests);
+        expect_reg(8'h06, 0);
+        expect_reg(8'h16, 0);
+        write_reg(8'h00, 2);
+        write_reg(8'h10, 2);
+        $display("LOOKAHEAD PASS mode=%0d dual=%0d phases=16 stream=266 edges=%0d requests=%0d min_setup_ps=%0d",
+                 mode, mirror_spi, edges, requests, min_setup);
+    endtask
+
     function automatic [7:0] stream_tx(input integer byte_index);
         stream_tx = 8'h3b ^ (byte_index * 37);
     endfunction
@@ -407,30 +528,163 @@ module tb_rules;
         stream_rx = 8'hc7 ^ (byte_index * 73);
     endfunction
 
+    // The real watcher stalls at IRQ BLOCK until the link acknowledges it.
+    // Count synchronized pin edges, including the time spent off the bus.
+    task automatic watch_spi(input integer count);
+        do @(posedge rp_clk); while (spi_sync[3] !== 0);
+        repeat (count) begin
+            @(posedge rp_clk); // SET X, 7
+            repeat (8) begin
+                do @(posedge rp_clk); while (spi_sync[0] !== 1);
+                do @(posedge rp_clk); while (spi_sync[0] !== 0);
+                @(posedge rp_clk); // JMP X--
+            end
+            @(posedge rp_clk);
+            byte_irq <= 1;
+            do @(posedge rp_clk); while (!irq_taken);
+            byte_irq <= 0;
+            @(posedge rp_clk); // JMP Y--
+        end
+    endtask
+
+    task automatic send_spi_byte;
+        gpio[3] = 0;
+        for (integer i = 31; i >= 24; i--) begin
+            gpio[2] = SPI_MOSI[i];
+            #(8*TICK);
+            gpio[0] = 1;
+            #(8*TICK);
+            gpio[0] = 0;
+        end
+        #(8*TICK);
+        gpio[3] = 1;
+    endtask
+
+    task automatic exchange_guards;
+        reg [3:0] reply;
+        gpio[3] = 1;
+        load_spi_rules();
+        for (integer lane = 0; lane < 2; lane++) begin
+            if (lane == 1) begin
+                write_reg(8'h12, 8);
+                write_reg(8'h15, 32'h135);
+                write_reg(8'h18, 32'hc0107fa0);
+                write_reg(8'h19, 32'hc0207fc0);
+            end
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 0) $fatal(1, "Exchange accepted empty RX");
+            beat(0, 1, reply);
+            beat(0, 2, reply);
+            expect_reg(16*lane + 6, 0);
+            write_reg(16*lane + 6, 8'h64);
+            write_reg(16*lane, 1);
+            @(posedge clk);
+            send_spi_byte();
+            expect_reg(16*lane + 6, 8);
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 1) $fatal(1, "Exchange rejected ready queue");
+            beat(0, 3, reply);
+            if (reply !== 6) $fatal(1, "Wrong first nibble");
+            expect_reg(16*lane + 6, 8); // Abandon the half-sent byte.
+            for (integer j = 0; j < 4; j++) write_reg(16*lane + 6, j);
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 0) $fatal(1, "Exchange accepted full TX");
+            beat(0, 3, reply);
+            beat(0, 4, reply);
+            expect_reg(16*lane + 6, 12);
+            expect_reg(16*lane + 7, 8'h96);
+            write_reg(16*lane, 2);
+            write_reg(16*lane + 6, 8'h64);
+            write_reg(16*lane, 1);
+            // The second lane drives pin 5, so check the FIFO outcome on both.
+            send_spi_byte();
+            beat(1, 4 + lane, reply);
+            beat(0, 0, reply);
+            if (reply !== 1) $fatal(1, "Exchange readiness missing");
+            beat(0, 3, reply);
+            if (reply !== 6) $fatal(1, "Wrong low nibble");
+            beat(0, 4, reply);
+            if (reply !== 9) $fatal(1, "Wrong high nibble");
+            expect_reg(16*lane + 6, 1);
+            write_reg(16*lane, 2);
+        end
+        $display("EXCHANGE GUARDS PASS both lanes, empty RX, interrupted frame, full TX");
+    endtask
+
+    // Emulate the PIO instruction cadence at 120 MHz with a ready DMA FIFO,
+    // a two-flop input synchronizer, and the extra pad delay in both directions.
+    // The upper four bits of each row contain a reply nibble to check if bit 13 is set.
+    task automatic board_stream_exchange(input reg [17:0] word);
+        repeat (board_stall + 2) @(posedge rp_clk); // DMA delay, OUT gate, JMP.
+        if (word[0]) begin
+            do @(posedge rp_clk); while (!byte_irq);
+            irq_taken <= 1;
+        end
+        @(posedge rp_clk);
+        irq_taken <= 0;
+        if (word[5] !== ui[4] || word[11] !== ~ui[4])
+            $fatal(1, "Incorrect initial request toggle in the board batch");
+        ui <= {2'b00, word[6:1]};
+        repeat (4) @(posedge rp_clk);
+        ui <= {2'b00, word[12:7]};
+        do @(posedge rp_clk); while (board_reply[4] !== word[11]);
+        repeat (2) @(posedge rp_clk); // WAIT delay and IN.
+        if (word[13] && board_reply[3:0] !== word[17:14])
+            $fatal(1, "Board host reply %h, expected %h", board_reply[3:0], word[17:14]);
+    endtask
+
     task automatic spi_continuous(input integer mode, input integer half_ps, input bit short_host);
         localparam integer BYTES = 32;
-        integer clocked_bytes;
+        integer clocked_bytes, step, pair_beats;
+        bit table_stream, measure_spi;
+        time byte_time [0:31];
+        time longest_pair;
+        reg [17:0] board_words [0:299]; // 32 five-beat reads and 28 five-beat writes.
+        string board_path;
         reg [7:0] tx_byte, rx_byte, next_rx_byte;
         time service_start, longest_service;
+        table_stream = $test$plusargs("table_stream");
+        measure_spi = $test$plusargs("measure_spi");
         clocked_bytes = 0;
         longest_service = 0;
+        longest_pair = 0;
+        pair_beats = $test$plusargs("exchange") ? 4 : 10;
+        if ($value$plusargs("board_host=%s", board_path)) begin
+            model_board_host = 1;
+            if (mode != 0) $fatal(1, "Board watcher requires SPI mode 0");
+            if ($value$plusargs("board_stall=%d", board_stall) && board_stall < 0)
+                $fatal(1, "Negative DMA delay");
+            $readmemh(board_path, board_words, 0, 28 * pair_beats + 19);
+        end
         gpio[0] = mode[1];
         gpio[3] = 1;
         load_spi_rules();
-        if (short_host) begin
+        if (table_stream && (mode != 0 || model_board_host || short_host))
+            $fatal(1, "Table stream requires mode 0 with no host");
+        if (short_host && !model_board_host) begin
             abort_byte_write();
             byte_transfer(1, 8'h13, 8'hc9);
             expect_reg(8'h13, 32'h000000c9);
             byte_transfer(0, 8'h13, 8'hc9);
         end
-        for (integer index = 0; index < 4; index++)
-            write_reg(8'h06, {24'b0, stream_tx(index)});
+        for (integer index = 0; !table_stream && index < 4; index++) begin
+            if (model_board_host)
+                byte_transfer(1, 8'h06, stream_tx(index));
+            else
+                write_reg(8'h06, {24'b0, stream_tx(index)});
+        end
         write_reg(8'h00, 1);
         fork
             begin
+                if (model_board_host) watch_spi(BYTES);
+            end
+            begin
                 @(posedge clk);
                 #50;
-                measure = 1;
+                if (measure_spi) measure = 1;
                 rx_byte = stream_rx(0);
                 gpio[2] = rx_byte[wire_bit(7)];
                 gpio[3] = 0;
@@ -442,16 +696,34 @@ module tb_rules;
                     for (integer i = 7; i >= 0; i--)
                         transfer_spi_bit(mode, 50, half_ps, index*8 + i, rx_byte[wire_bit(i)],
                                          i > 0 ? rx_byte[wire_bit(i-1)] : next_rx_byte[wire_bit(7)], tx_byte[wire_bit(i)], 0);
+                    byte_time[index] = $time - half_ps; // Last falling SCK edge.
                     clocked_bytes++;
                 end
                 deselect_spi();
-                measure = 0;
+                if (measure_spi) begin
+                    // Equal windows. Include the final RX pop and exclude status reads.
+                    #2000000;
+                    if (model_board_host && step != 28 * pair_beats + 20)
+                        $fatal(1, "Host missed measurement deadline");
+                    measure = 0;
+                end
             end
             begin
-                for (integer index = 0; index < BYTES; index++) begin
-                    wait (clocked_bytes > index);
+                step = 0;
+                for (integer index = 0; !table_stream && index < BYTES; index++) begin
+                    if (!model_board_host) wait (clocked_bytes > index);
                     service_start = $time;
-                    if (short_host) begin
+                    if (model_board_host) begin
+                        for (integer n = 0; n < (index + 4 < BYTES ? pair_beats : 5); n++) begin
+                            if (board_words[step][0] !== (n == 0))
+                                $fatal(1, "Incorrect board SPI pacing flag on beat %0d", step);
+                            board_stream_exchange(board_words[step]);
+                            step++;
+                        end
+                        service_start = byte_time[index];
+                        if (index + 4 < BYTES && $time - service_start > longest_pair)
+                            longest_pair = $time - service_start;
+                    end else if (short_host) begin
                         byte_transfer(0, 8'h07, stream_rx(index));
                         if (index + 4 < BYTES)
                             byte_transfer(1, 8'h06, stream_tx(index+4));
@@ -468,6 +740,8 @@ module tb_rules;
         expect_reg(8'h06, 0);
         expect_reg(8'h04, 16*BYTES);
         write_reg(8'h00, 2);
+        if (model_board_host)
+            $display("BOARD pair_beats=%0d max_pair_ps=%0d beats=%0d", pair_beats, longest_pair, step);
         $display("SPI STREAM PASS mode=%0d half_ps=%0d pad_ps=%0d bytes=%0d host_service_ps=%0d short=%0d",
                  mode, half_ps, pad_ps, BYTES, longest_service, short_host);
     endtask
@@ -868,6 +1142,47 @@ module tb_rules;
                  i2c_high_clocks, i2c_low_clocks);
     endtask
 
+
+    // Replay the PIO program one sysclk tick at a time. Read the values
+    // captured two ticks earlier, before advancing the input synchronizer.
+    task automatic controller_replay;
+        reg [4:0] rows [0:35000];
+        reg [1:0] meta, sync;
+        reg [7:0] taken;
+        integer fd, n, cycles;
+        string trace, output_file;
+        if (!$value$plusargs("pio_cycles=%d", cycles) || cycles < 1 || cycles > 35001 ||
+            !$value$plusargs("pio_trace=%s", trace) || !$value$plusargs("pio_reply=%s", output_file))
+            $fatal(1, "Missing or invalid controller trace arguments");
+        gpio[3] = 1;
+        load_spi_rules();
+        expect_reg(8'h05, 32'h3135);
+        write_reg(0, 1);
+        fd = $fopen(output_file, "w");
+        if (fd == 0) $fatal(1, "Cannot open reply file");
+        $readmemh(trace, rows, 0, cycles - 1);
+        n = 0;
+        for (integer i = 0; i < cycles; i++) begin
+            gpio[3:0] = rows[i][3:0];
+            if (rows[i][4]) begin
+                if (sync[1] !== 1'b1 || ^sync === 1'bx) $fatal(1, "Invalid MISO");
+                taken = {taken[6:0], sync[0]};
+                n++;
+                if (n % 8 == 0) $fdisplay(fd, "%02h", taken);
+            end
+            sync = meta;
+            meta = {enable_pads[1], output_pads[1]};
+            #(TICK/2);
+        end
+        $fclose(fd);
+        #(10*TICK);
+        expect_reg(8'h06, 0);
+        expect_reg(8'h04, 4256);
+        if (n != 2128 || enable_pads[1] !== 0) $fatal(1, "Incomplete SPI burst");
+        write_reg(0, 2);
+        $display("PIO REPLAY PASS bits=%0d pad_ps=%0d", n, pad_ps);
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -881,11 +1196,17 @@ module tb_rules;
         repeat (6) @(negedge clk);
         rst_n = 1;
         repeat (6) @(negedge clk);
-        if ($value$plusargs("spi_mode=%d", spi_mode)) begin
+        if ($test$plusargs("controller")) begin
+            controller_replay();
+        end else if ($test$plusargs("exchange_guards")) begin
+            exchange_guards();
+        end else if ($value$plusargs("spi_mode=%d", spi_mode)) begin
             spi_lsb = $test$plusargs("spi_lsb");
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
                 $fatal(1, "Set +spi_half_ps for an SPI test");
-            if ($test$plusargs("spi_continuous"))
+            if ($test$plusargs("lookahead"))
+                lookahead_test(spi_mode, spi_half_ps);
+            else if ($test$plusargs("spi_continuous"))
                 spi_continuous(spi_mode, spi_half_ps, $test$plusargs("short_host"));
             else
                 spi_target(spi_mode, spi_half_ps);
