@@ -33,13 +33,15 @@ module tb_rules;
         board_reply <= board_meta;
     end
     bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
-    bit uart_tx_active;
+    bit uart_tx_active, mirror_spi;
+    // A second target can listen to the same command and drive a separate reply.
+    wire [3:0] upper_inputs = mirror_spi ? {gpio[3], gpio[2], 1'b0, gpio[0]} : gpio[7:4];
     tri1 dq, sda;
     assign dq = gpio[0] ? 1'bz : 1'b0;
     assign dq = enable_pads[0] ? output_pads[0] : 1'bz;
     assign sda = gpio[1] ? 1'bz : 1'b0;
     assign sda = enable_pads[1] ? output_pads[1] : 1'bz;
-    assign #(pad_ps) input_pads = {gpio[7:2], use_i2c_bus ? sda : gpio[1],
+    assign #(pad_ps) input_pads = {upper_inputs, gpio[3:2], use_i2c_bus ? sda : gpio[1],
                                    use_onewire_bus ? dq : gpio[0]};
     assign #(pad_ps) output_pads = out;
     assign #(pad_ps) enable_pads = oe;
@@ -409,6 +411,104 @@ module tb_rules;
         expect_reg(8'h06, 0);
         $display("SPI PASS mode=%0d half_ps=%0d pad_ps=%0d phases=16 min_setup_ps=%0d",
                  mode, half_ps, pad_ps, min_setup);
+    endtask
+
+    // Independent serial CRC reference. The DUT indexes a byte table instead.
+    function automatic [7:0] update_crc(input [7:0] previous, data);
+        reg [7:0] crc;
+        crc = previous;
+        for (integer i = 7; i >= 0; i--)
+            crc = {crc[6:0], 1'b0} ^ ((crc[7] ^ data[i]) ? 8'h07 : 8'h00);
+        update_crc = crc;
+    endfunction
+
+    function automatic [7:0] command_byte(input integer index);
+        // Follow the 123456789 check vector with all 256 command values.
+        command_byte = index < 9 ? 8'h31 + index : index - 9;
+    endfunction
+
+    task automatic lookup_frame(input integer mode, half_ps, phase, bits);
+        reg [7:0] data, following, expected, crc;
+        reg next_mosi;
+        expected = 8'h96;
+        crc = 0;
+        @(posedge clk);
+        #(phase);
+        gpio[2] = 0;
+        gpio[3] = 0;
+        #(6*TICK);
+        for (integer n = 0; n < bits; n++) begin
+            integer i;
+            i = 7 - (n % 8);
+            data = command_byte(n / 8);
+            following = command_byte(n / 8 + 1);
+            next_mosi = i == 0 ? following[7] : data[i-1];
+            // In the single-target case every seventh capture collides with
+            // an ordinary SRAM miss. Each lane must get its own response.
+            if (i == 1 && !mirror_spi && !mode[0]) gpio[4] = !gpio[4];
+            if (mode[0]) begin
+                gpio[2] = data[i];
+                gpio[0] = !mode[1];
+                #(half_ps);
+                if (i == 1 && !mirror_spi) gpio[4] = !gpio[4];
+            end
+            sample_miso(n, mode, phase, expected[i]);
+            if (mirror_spi && (enable_pads[5] !== 1 || output_pads[5] !== crc[i]))
+                $fatal(1, "CRC mismatch mode=%0d bit=%0d expected=%b got=%b",
+                       mode, n, crc[i], output_pads[5]);
+            gpio[0] = mode[0] ? mode[1] : !mode[1];
+            #(half_ps);
+            if (!mode[0]) begin
+                gpio[0] = mode[1];
+                gpio[2] = next_mosi;
+                #(half_ps);
+            end
+            if (i == 0) begin
+                if (!mirror_spi && (enable_pads[5] !== 1 || output_pads[5] !== gpio[4]))
+                    $fatal(1, "Lost competing lane action at bit %0d", n);
+                expected = (data * 73 + 19) ^ 8'ha5;
+                crc = update_crc(crc, data);
+                if (n == 71 && crc !== 8'hf4) $fatal(1, "CRC check vector mismatch");
+            end
+        end
+        deselect_spi();
+        if (mirror_spi && enable_pads[5] !== 0)
+            $fatal(1, "CRC lane drove output after deselection");
+    endtask
+
+    task automatic lookahead_test(input integer mode, half_ps);
+        integer edges, requests, count;
+        mirror_spi = $test$plusargs("dual_lookup");
+        gpio[0] = mode[1];
+        gpio[3] = 1;
+        load_spi_rules();
+        if (!mirror_spi) begin
+            write_reg(8'h12, 32'h0c);
+            write_reg(8'h20, 32'ha0);
+            write_reg(8'h21, 32'h60); // GPIO4 rising drives GPIO5 high.
+            write_reg(8'h20, 32'hc0);
+            write_reg(8'h21, 32'h40);
+        end
+        write_reg(8'h10, 1);
+        write_reg(8'h00, 1);
+        edges = 0;
+        requests = 0;
+        for (integer phase = 0; phase < 16; phase++) begin
+            // Abort immediately after a prefetched prefix. Next CS must restart.
+            lookup_frame(mode, half_ps, 50 + phase*TICK/16, 7);
+            count = phase == 0 ? 266 : 11;
+            lookup_frame(mode, half_ps, 50 + phase*TICK/16, count*8);
+            edges = edges + 14 + count*16;
+            requests = requests + count + 1;
+        end
+        expect_reg(8'h04, edges);
+        expect_reg(8'h14, mirror_spi ? edges : requests);
+        expect_reg(8'h06, 0);
+        expect_reg(8'h16, 0);
+        write_reg(8'h00, 2);
+        write_reg(8'h10, 2);
+        $display("LOOKAHEAD PASS mode=%0d dual=%0d phases=16 stream=266 edges=%0d requests=%0d min_setup_ps=%0d",
+                 mode, mirror_spi, edges, requests, min_setup);
     endtask
 
     function automatic [7:0] stream_tx(input integer byte_index);
@@ -1038,7 +1138,9 @@ module tb_rules;
         end else if ($value$plusargs("spi_mode=%d", spi_mode)) begin
             if (!$value$plusargs("spi_half_ps=%d", spi_half_ps))
                 $fatal(1, "Set +spi_half_ps for an SPI test");
-            if ($test$plusargs("spi_continuous"))
+            if ($test$plusargs("lookahead"))
+                lookahead_test(spi_mode, spi_half_ps);
+            else if ($test$plusargs("spi_continuous"))
                 spi_continuous(spi_mode, spi_half_ps, $test$plusargs("short_host"));
             else
                 spi_target(spi_mode, spi_half_ps);

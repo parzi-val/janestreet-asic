@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
 from run import TOP, WRAPPER, functional_cell_models, run
 from spi_program import host_writes
+from lookahead_program import crc8_table, host_writes as lookup_writes
 from uart_program import CLOCK_HZ, host_writes as uart_writes
 from uart_tx_program import host_writes as uart_tx_writes
 from concurrent_program import echo_writes, i2c_uart_writes
@@ -154,6 +155,24 @@ def spi_sweep(sim, label, short_host=False):
             print(label, output.splitlines()[0], flush=True)
 
 
+def lookahead_sweep(sim, label):
+    table = bytes(((value * 73 + 19) & 255) ^ 0xA5 for value in range(256))
+    for mode in range(4):
+        for dual in (False, True):
+            name = f"lookup-{mode}-{'dual' if dual else 'cold'}"
+            writes = lookup_writes(mode, table, seed=0x96)
+            if dual:
+                writes += lookup_writes(mode, crc8_table(), feedback=True, lane=1)
+            program = BUILD / f"{name}.txt"
+            (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n" for addr, data in writes))
+            options = ["+dual_lookup"] if dual else []
+            output = simulate(sim, f"{label}-{name}", f"+spi_mode={mode}", f"+spi_program={program}",
+                              "+spi_half_ps=66664", "+pad_ps=5000", "+lookahead", *options)
+            if "LOOKAHEAD PASS" not in output:
+                raise RuntimeError(f"Missing response table pass for {name}")
+            print(label, output.splitlines()[0], flush=True)
+
+
 def exchange_sweep(sim, label):
     guards = simulate(sim, f"{label}-exchange-guards", "+exchange_guards",
                       f"+spi_program={BUILD / 'spi-mode-0.txt'}")
@@ -173,12 +192,14 @@ def exchange_sweep(sim, label):
         print(label, output.splitlines()[0], flush=True)
 
 
-def protocol_sweep(sim, label, short_host=False, fifo_exchange=False):
+def protocol_sweep(sim, label, short_host=False, fifo_exchange=False, lookahead=False):
     output = simulate(sim, label)
     if "PASS 16 phases" not in output:
         raise RuntimeError(f"Missing collision pass for {label}")
     print(label, output.splitlines()[0], flush=True)
     spi_sweep(sim, label, short_host)
+    if lookahead:
+        lookahead_sweep(sim, label)
     if fifo_exchange:
         exchange_sweep(sim, label)
     uart_sweep(sim, label)
@@ -212,7 +233,7 @@ def concurrent_sweep(sim, label, short_host):
         print(label, output.splitlines()[-2], flush=True)
 
 
-def replay(netlist, model_dir, sram_model, short_host, fifo_exchange=False):
+def replay(netlist, model_dir, sram_model, short_host, fifo_exchange=False, lookahead=False):
     payload = netlist.read_bytes()
     match = re.search(rb"(?m)^module\s+(tt_um_js_protocol_emulator(?:_resident_pin_rules)?)\s*\(", payload)
     if not match:
@@ -228,7 +249,7 @@ def replay(netlist, model_dir, sram_model, short_host, fifo_exchange=False):
     cells = functional_cell_models(model_stage, BUILD, strip_specify=True)
     define = f"-DRESIDENT_TOP={match[1].decode('ascii')}"
     sim = compile_bench("routed", [define, "-DFUNCTIONAL", local_netlist, *cells, *sram_model])
-    protocol_sweep(sim, "routed", short_host, fifo_exchange)
+    protocol_sweep(sim, "routed", short_host, fifo_exchange, lookahead)
     stream_sweep(sim, "routed")
 
 
@@ -350,12 +371,15 @@ def main():
     parser.add_argument("--cell-models", type=Path, help="CMOS5L standard-cell Verilog directory for replay")
     parser.add_argument("--short-host", action="store_true", help="enable and test 8-bit host frames")
     parser.add_argument("--fifo-exchange", action="store_true", help="test Resident four-beat FIFO service")
+    parser.add_argument("--lookahead", action="store_true", help="exercise autonomous response tables")
     parser.add_argument("--native", action="store_true", help="use HDL tools on PATH")
     args = parser.parse_args()
     if args.cell_models and not args.netlist:
         parser.error("--cell-models requires --netlist")
     if args.netlist and bool(args.pdk_libs) == bool(args.cell_models):
         parser.error("use --netlist with either --pdk-libs or --cell-models")
+    if args.lookahead:
+        BUILD /= "lookahead"
     if args.fifo_exchange:
         args.short_host = True
         BUILD /= "fifo-exchange"
@@ -371,7 +395,7 @@ def main():
     sram_model = [models / name for name in MODELS]
     if args.netlist:
         cell_path = args.cell_models or args.pdk_libs / "sg13cmos5l_stdcell/verilog"
-        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.short_host, args.fifo_exchange)
+        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.short_host, args.fifo_exchange, args.lookahead)
         return
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
     if args.short_host:
@@ -391,7 +415,7 @@ def main():
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
     for label, sources in (("portable", prototype), ("sram", [*prototype_sram, "-DFUNCTIONAL", *sram_model])):
         sim = compile_bench(label, sources)
-        protocol_sweep(sim, label, args.short_host, args.fifo_exchange)
+        protocol_sweep(sim, label, args.short_host, args.fifo_exchange, args.lookahead)
         stream_sweep(sim, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
@@ -403,7 +427,7 @@ def main():
             sim = compile_bench(label, [netlist, "-DFUNCTIONAL", *models, *sram_model])
             is_incumbent = label == "incumbent-gates"
             if not is_incumbent:
-                protocol_sweep(sim, label, args.short_host, args.fifo_exchange)
+                protocol_sweep(sim, label, args.short_host, args.fifo_exchange, args.lookahead)
             trace = BUILD / f"{label}.vcd"
             stream_sweep(sim, label, incumbent=is_incumbent, vcd=trace)
             print(f"{label} matched 128-bit stream output transitions: {switching(trace)}", flush=True)
