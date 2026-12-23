@@ -2,7 +2,7 @@ name: Resident electrical repair
 
 on:
   push:
-    branches: [fix/resident-electrical]
+    branches: [fix/resident-buffer-tree]
   workflow_dispatch:
 
 permissions:
