@@ -267,3 +267,24 @@ The SPI column records 32-byte streams in zero-delay simulations of the delivere
 Both resident-rule SPI revisions passed the target streaming fixture in all four modes with portable and SRAM-backed storage. The full-width host sustained 4.29 MHz and the byte-frame host sustained 7.5 MHz. Both ran at a 60 MHz core clock, with a modeled 10 ns round trip on the SPI pins. The archived pulse-only revision at `578db4d` also passed the 20 Mb/s pulse sweep and the resident-rule and SRAM collision checks in both RTL models.
 
 These archived coverage rows predate the integrated pin suite above. [Coverage matrix](../../evaluation/README.md#recorded-results)
+
+## Where the switching increase comes from
+
+All rows use the same 32-byte peer and measurement window described above. Each identified clock buffer output changed exactly 4,358 times in both tests. The change from 107 to 384 buffers adds 1,207,166 transitions. The other cell outputs changed **less** frequently after buffering, by 14.3% in FIFO mode and 14.7% in table mode. SRAM outputs remain separate.
+
+| Layout | Clock buffers | Clock transitions | Other outputs, FIFO | Other outputs, table | Clock wires, pF | Clock power estimate, mW |
+|---|---:|---:|---:|---:|---:|---:|
+| [Original](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) | 107 | 466,306 | 505,150 | 480,531 | 3.248 | 1.426 |
+| [Smaller clusters](https://github.com/parzi-val/janestreet-asic/actions/runs/51345478743) | 380 | 1,656,040 | 432,244 | 409,737 | 3.788 | 3.203 |
+| [Buffered](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) | 384 | 1,673,472 | 432,702 | 409,789 | 3.858 | 3.231 |
+
+The largest increase came from shrinking clock clusters during the first repair. The final root split added just four clock buffers. The SPEF wire loads omit sink pin capacitance. Power estimates use the Clock group total in the workflow's post-route typical-corner `power.rpt` at 1.20 V and 25 °C. That report uses the flow's activity assumptions independently of our SPI traces. It provides a comparison of clock trees. Physical power and energy per byte remain unmeasured.
+
+After running `compare_spi.py`, supply the matching routed Verilog and nominal SPEF from the same submission. The script checks the netlist hash, named buffer count, measurement window and SPEF coverage. Clock classification uses OpenROAD's `clkbuf_` and the custom `resident_clock_` instance prefixes.
+
+```sh
+python3 experiments/resident-pin-rules/clock_wires.py \
+  /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
+  /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.nom.spef \
+  build/spi-comparison/counts.json
+```

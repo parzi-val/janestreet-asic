@@ -317,7 +317,7 @@ def map_design(label, sources, libraries):
     return netlist
 
 
-def switching(path):
+def switching(path, *, split_clock=False):
     """Count known-to-known output bit changes on unique mapped net IDs."""
     scopes = []
     outputs = {}
@@ -325,6 +325,8 @@ def switching(path):
     measurement = None
     active = False
     counts = {"cell": 0, "sram": 0}
+    clock_ids = set()
+    clock_changes = 0
     with (ROOT / path).open() as trace:
         for line in trace:
             fields = line.split()
@@ -343,6 +345,9 @@ def switching(path):
                 if len(scopes) == 3 and scopes[:2] == ["tb_rules", "dut"]:
                     if name in ("Q", "Q_N", "X", "Y"):
                         outputs[symbol] = (int(width), "cell")
+                        # Instance names from OpenROAD CTS and resident_buffers.tcl.
+                        if scopes[2].startswith(("clkbuf_", "resident_clock_")):
+                            clock_ids.add(symbol)
                     elif name == "A_DOUT":
                         outputs[symbol] = (int(width), "sram")
         if measurement is None or not outputs:
@@ -362,12 +367,19 @@ def switching(path):
             width, kind = outputs[symbol]
             value = value.rjust(width, value[0] if value[0] in "xz" else "0")
             if active and symbol in values:
-                counts[kind] += sum(
+                changes = sum(
                     (a, b) in (("0", "1"), ("1", "0")) for a, b in zip(values[symbol], value)
                 )
+                counts[kind] += changes
+                if symbol in clock_ids:
+                    clock_changes += changes
             values[symbol] = value
     if not counts["cell"]:
         raise RuntimeError(f"No output bit changes counted in {path}")
+    if split_clock:
+        counts["clock_outputs"] = len(clock_ids)
+        counts["clock"] = clock_changes
+        counts["other_cell"] = counts["cell"] - clock_changes
     return counts
 
 
