@@ -325,6 +325,8 @@ def switching(path, *, split_clock=False):
     measurement = None
     active = False
     counts = {"cell": 0, "sram": 0}
+    load_ids = set()
+    load_changes = 0
     clock_ids = set()
     clock_changes = 0
     with (ROOT / path).open() as trace:
@@ -348,6 +350,9 @@ def switching(path, *, split_clock=False):
                         # Instance names from OpenROAD CTS and resident_buffers.tcl.
                         if scopes[2].startswith(("clkbuf_", "resident_clock_")):
                             clock_ids.add(symbol)
+                        elif scopes[2].startswith("clkload"):
+                            # CTS adds input loads whose simulated X/Y outputs are unconnected.
+                            load_ids.add(symbol)
                     elif name == "A_DOUT":
                         outputs[symbol] = (int(width), "sram")
         if measurement is None or not outputs:
@@ -373,13 +378,17 @@ def switching(path, *, split_clock=False):
                 counts[kind] += changes
                 if symbol in clock_ids:
                     clock_changes += changes
+                elif symbol in load_ids:
+                    load_changes += changes
             values[symbol] = value
     if not counts["cell"]:
         raise RuntimeError(f"No output bit changes counted in {path}")
     if split_clock:
         counts["clock_outputs"] = len(clock_ids)
         counts["clock"] = clock_changes
-        counts["other_cell"] = counts["cell"] - clock_changes
+        counts["dummy_loads"] = len(load_ids)
+        counts["dummy_clock"] = load_changes
+        counts["other_cell"] = counts["cell"] - clock_changes - load_changes
     return counts
 
 
