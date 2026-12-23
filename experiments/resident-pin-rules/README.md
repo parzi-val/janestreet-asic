@@ -6,6 +6,16 @@ An edge takes priority when it coincides with a timer expiry. A lane with an out
 
 ## Autonomous response tables
 
+The [response-table layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) at `ce088eb` passed all ten Tiny Tapeout prechecks and all eight routed table tests, including simultaneous lookups. Its timing and occupied cell area compare as follows. Each layout fits the same 8×4 tile allocation with one SRAM.
+
+| Layout | Cells + SRAM | Setup slack | Hold slack | Fanout / capacitance / slew violations |
+|---|---:|---:|---:|---:|
+| [Byte frames](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708) | 0.164568 mm² | +6.120 ns | +0.119 ns | 85 / 3 / 3 |
+| [Four-beat FIFO](https://github.com/parzi-val/janestreet-asic/actions/runs/51294723529) | 0.164764 mm² | +6.085 ns | +0.113 ns | 85 / 6 / 9 |
+| FIFO and response tables | 0.174600 mm² | +5.877 ns | +0.108 ns | 88 / 6 / 0 |
+
+The table layout adds 5.97% occupied cell area over FIFO. LVS matched and final routing and antenna error counts were zero. Both rails were connected in the final IR report after stripe extension. The six over-limit capacitances at the fast corner are SRAM output pins. The [release branch](https://github.com/parzi-val/janestreet-asic/tree/release/resident-lookahead/experiments/resident-pin-rules/board) includes the RP2350B CRC demo and replay instructions. Board timing remains unmeasured.
+
 Resident can answer byte commands with a host-loaded 256-byte table or compute a running CRC. Both lanes can do this simultaneously using the existing 256 × 16 single-port SRAM. The first reply in each chip-select interval is a seed. Each subsequent byte returns the result of the preceding command. The SPI host can keep clocking with the programming link idle.
 
 After the seventh input bit, each lane requests the pair of possible responses from its 128-word SRAM bank. The last bit selects the low or high byte. At 7.5 MHz with a 60 MHz core there are eight core clocks between captures. The arbiter can give the other lane a turn during this interval. Deasserting CS abandons a partial command and restores the seed.
@@ -40,7 +50,7 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 | 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, open-drain rule output in bit 10, paired inputs in bit 11, and the secondary pin in bits 14–12. |
 | 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
-| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, bit 10 enables framed receive, and bit 11 enables framed transmit. Select one framing mode per lane. |
+| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, bit 10 enables framed receive, and bit 11 enables framed transmit. Select one framing mode per lane. Bit 12 enables the unframed response table, bit 13 enables feedback, and bits 23–16 hold the seed. |
 | 6 | Write one TX byte. Read TX and RX counts in bits 2–0 and 5–3, followed by TX overflow, TX underrun, and RX overflow in bits 6–8. |
 | 7 | Read and pop one received byte. An empty read returns zero. |
 | 8–15 | While stopped, write a resident rule. The lowest matching row wins. |
@@ -137,7 +147,7 @@ A second 7.5 MHz trial offset the host clock by 4.1 ns and inserted three RP2350
 
 Both RTL memory models and the zero-delay IHP mapped netlist reproduced the 5 and 7.5 MHz comparison. Using the old commands on the exchange-capable chip reproduced the 7.5 MHz failure. Both lanes passed empty-RX, full-TX, interrupted and completed exchange checks. The first mapped build exposed an unknown counter bit after synchronous reset. Directly resetting the host nibble counter from the synchronized reset signal cleared it.
 
-Yosys 0.72 and ABC used the same typical CMOS5L libraries, 16.667 ns target and direct counter reset on each side of the area comparison. The exchange added 622 µm² of standard cells, about 0.51% including the 28,127 µm² SRAM. Separate placement, routing, timing, Tiny Tapeout precheck and physical board measurements are pending for this revision. The earlier prechecked layout only supports the separate commands.
+Yosys 0.72 and ABC used the same typical CMOS5L libraries, 16.667 ns target and direct counter reset on each side of the area comparison. The exchange added 622 µm² of standard cells, about 0.51% including the 28,127 µm² SRAM. The [FIFO-only layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51294723529) at `cd6b9bb` passed all ten prechecks and the routed pin suite. Its 60 MHz worst setup and hold slack were +6.085 ns and +0.113 ns. Routed standard cells and SRAM total 0.164764 mm². LVS matched. Final routing and antenna error counts were zero and the final power analysis reported both rails connected. The worst corner counts were 85 fanout, six capacitance and nine slew violations. The modeled host reproduced both 7.5 MHz refill timings after routing. Physical measurements are pending.
 
 Run the exchange suite or stage the experiment for hardening from the repository root.
 
