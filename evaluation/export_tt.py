@@ -165,6 +165,8 @@ def main():
         if not args.byte_frames or args.candidate != "resident-pin-rules":
             parser.error("--fifo-exchange requires resident-pin-rules --byte-frames")
         suffix += "-exchange"
+    if args.repair:
+        suffix += "-repair"
     destination = args.output or ROOT / "build" / f"tt-{args.candidate}{suffix}"
     export(args.candidate, destination, clock_hz, args.author, args.sram, args.byte_frames, args.fifo_exchange, args.repair)
     print(destination)

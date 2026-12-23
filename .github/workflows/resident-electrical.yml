@@ -1,8 +1,6 @@
 name: Resident electrical repair
 
 on:
-  push:
-    branches: [fix/resident-buffer-tree]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +25,20 @@ jobs:
           pdk: ihp-sg13cmos5l
           librelane-version: 3.1.0.dev4
           tools-ref: a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd
+  electrical:
+    name: Check timing, loads and power connectivity
+    needs: gds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: GDS_logs
+          path: build/layout
+      - run: python3 evaluation/resident_buffers/check.py build/layout/runs/wokwi
+
   precheck:
     name: Tiny Tapeout precheck
     needs: gds
