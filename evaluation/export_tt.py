@@ -69,7 +69,9 @@ def sram_settings(candidate):
     return settings
 
 
-def export(candidate, destination, clock_hz, author, sram=False, byte_frames=False, fifo_exchange=False):
+def export(candidate, destination, clock_hz, author, sram=False, byte_frames=False, fifo_exchange=False, repair=False):
+    if repair and (not sram or not fifo_exchange):
+        raise ValueError("Electrical repair requires Resident SRAM and FIFO exchange")
     if fifo_exchange and (candidate != "resident-pin-rules" or not byte_frames):
         raise ValueError("FIFO exchange requires Resident with byte frames")
     experiments = ROOT / "experiments"
@@ -92,6 +94,14 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
         config.setdefault("VERILOG_DEFINES", []).append("TT_HOST_BYTE_FRAMES")
     if fifo_exchange:
         config["VERILOG_DEFINES"].append("TT_HOST_FIFO_EXCHANGE")
+    if repair:
+        config["meta"]["substituting_steps"]["+OpenROAD.CTS"] = "Project.ResidentBuffers"
+        for filename in ("librelane_plugin_resident.py", "resident_buffers.tcl"):
+            sram_files[filename] = (ROOT / "evaluation/resident_buffers" / filename).read_bytes()
+        # Leave room for routing parasitics and the CTS branch buffers.
+        config.update(CTS_SINK_CLUSTERING_SIZE=4, MAX_FANOUT_CONSTRAINT=7,
+                      RUN_POST_GRT_DESIGN_REPAIR=True, GRT_DESIGN_REPAIR_MAX_CAP_PCT=30,
+                      DESIGN_REPAIR_MAX_CAP_PCT=35)
     top = f"{WRAPPER.stem}_{candidate.replace('-', '_')}"
     destination.mkdir(parents=True, exist_ok=False)
     src = destination / "src"
@@ -138,6 +148,7 @@ def main():
     parser.add_argument("--clock-hz", type=int)
     parser.add_argument("--sram", action="store_true", help="use the IHP SRAM macro for the program store")
     parser.add_argument("--byte-frames", action="store_true", help="enable optional 8-bit host frames")
+    parser.add_argument("--repair", action="store_true", help="use smaller clock clusters and post-route repair")
     parser.add_argument("--fifo-exchange", action="store_true", help="enable Resident FIFO exchanges")
     parser.add_argument("--author", default="Local evaluation prototype")
     args = parser.parse_args()
@@ -155,7 +166,7 @@ def main():
             parser.error("--fifo-exchange requires resident-pin-rules --byte-frames")
         suffix += "-exchange"
     destination = args.output or ROOT / "build" / f"tt-{args.candidate}{suffix}"
-    export(args.candidate, destination, clock_hz, args.author, args.sram, args.byte_frames, args.fifo_exchange)
+    export(args.candidate, destination, clock_hz, args.author, args.sram, args.byte_frames, args.fifo_exchange, args.repair)
     print(destination)
 
 
