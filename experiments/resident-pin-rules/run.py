@@ -2,6 +2,7 @@
 """Check resident rules and compare both engines on identical pin traffic."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -16,6 +17,11 @@ sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
 from run import TOP, WRAPPER, functional_cell_models, run
 from spi_program import host_writes
+from uart_program import CLOCK_HZ, host_writes as uart_writes
+from uart_tx_program import host_writes as uart_tx_writes
+from concurrent_program import echo_writes, i2c_uart_writes
+from onewire_program import host_writes as onewire_writes
+from i2c_program import host_writes as i2c_writes
 
 
 HDL = ["evaluation/hdl"]
@@ -33,13 +39,16 @@ STREAM = re.compile(
 
 def compile_bench(name, sources):
     sim = BUILD / f"{name}.vvp"
+    defines = [str(source) for source in sources if str(source).startswith("-D")]
+    files = [str(source) for source in sources if not str(source).startswith("-D")]
     run([*HDL, "iverilog", "-g2012", "-s", "tb_rules", "-o", str(sim),
-         str(EXPERIMENT / "tb_rules.sv"), *map(str, sources)], ROOT / BUILD / f"{name}-compile.log")
+         *defines, str(EXPERIMENT / "tb_rules.sv"), *files], ROOT / BUILD / f"{name}-compile.log")
     return sim
 
 
 def simulate(sim, label, *options):
-    return run([*HDL, "vvp", str(sim), *options], ROOT / BUILD / f"{label}.log")
+    timeout = 480 if sim.stem == "routed" else 120
+    return run([*HDL, "vvp", str(sim), *options], ROOT / BUILD / f"{label}.log", timeout=timeout)
 
 
 def stream_sweep(sim, label, incumbent=False, vcd=None):
@@ -61,6 +70,61 @@ def stream_sweep(sim, label, incumbent=False, vcd=None):
             raise RuntimeError(f"{label} lost or distorted bits at the required rate")
     print(f"{label} fastest verified pulse stream in sweep: {highest / 1_000_000:.3f} Mb/s",
           flush=True)
+
+
+def uart_sweep(sim, label):
+    for baud, test_bytes in ((115_200, (0x00, 0xA5, 0xFF, 0x42)), (9600, (0xA5,))):
+        program = BUILD / f"uart-{baud}.txt"
+        (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                            for addr, data in uart_writes(baud)))
+        for byte_val in test_bytes:
+            name = f"{label}-uart-{baud}-{byte_val:02x}"
+            output = simulate(sim, name, f"+uart_program={program}",
+                              f"+uart_byte={byte_val:02x}", "+uart_test",
+                              f"+uart_bit_clocks={round(CLOCK_HZ / baud)}")
+            if "UART PASS" not in output:
+                raise RuntimeError(f"Missing UART pass for {name}")
+            print(label, output.splitlines()[-2], flush=True)
+
+
+def uart_tx_sweep(sim, label):
+    for baud in (115_200, 9600):
+        program = BUILD / f"uart-tx-{baud}.txt"
+        writes = uart_tx_writes(bytes.fromhex("4200a5ff"), baud)
+        (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n" for addr, data in writes))
+        name = f"{label}-uart-tx-{baud}"
+        output = simulate(sim, name, f"+uart_program={program}", "+uart_tx_test",
+                          f"+uart_bit_clocks={round(CLOCK_HZ / baud)}")
+        if "UART TX PASS" not in output:
+            raise RuntimeError(f"Missing UART TX pass for {name}")
+        print(label, output.splitlines()[-2], flush=True)
+
+
+def i2c_sweep(sim, label):
+    for high, low in ((300, 300), (71, 79)):
+        for address, data_byte in ((0x42, 0x28), (0x71, 0xA7)):
+            program = BUILD / f"i2c-{data_byte:02x}.txt"
+            (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                                for addr, data in i2c_writes(data_byte, address)))
+            name = f"{label}-i2c-{high}-{low}-{data_byte:02x}"
+            output = simulate(sim, name, f"+i2c_program={program}",
+                              f"+i2c_byte={data_byte:02x}", "+i2c_test",
+                              f"+i2c_address={address:02x}",
+                              f"+i2c_high_clocks={high}", f"+i2c_low_clocks={low}")
+            if "I2C PASS" not in output:
+                raise RuntimeError(f"Missing I2C pass for {name}")
+            print(label, output.splitlines()[-2], flush=True)
+
+
+def onewire_sweep(sim, label):
+    program = BUILD / "onewire.txt"
+    (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n"
+                                        for addr, data in onewire_writes()))
+    name = f"{label}-onewire"
+    output = simulate(sim, name, f"+onewire_program={program}", "+onewire_test")
+    if "ONEWIRE PASS" not in output:
+        raise RuntimeError(f"Missing 1-Wire pass for {name}")
+    print(label, output.splitlines()[-2], flush=True)
 
 
 def spi_sweep(sim, label, short_host=False):
@@ -96,6 +160,65 @@ def spi_sweep(sim, label, short_host=False):
     if "SPI PASS" not in output:
         raise RuntimeError(f"Missing LSB-first SPI pass for {label}")
     print(label, "LSB-first", output.splitlines()[0], flush=True)
+
+
+
+
+def protocol_sweep(sim, label, short_host=False):
+    output = simulate(sim, label)
+    if "PASS 16 phases" not in output:
+        raise RuntimeError(f"Missing collision pass for {label}")
+    print(label, output.splitlines()[0], flush=True)
+    spi_sweep(sim, label, short_host)
+    uart_sweep(sim, label)
+    uart_tx_sweep(sim, label)
+    onewire_sweep(sim, label)
+    i2c_sweep(sim, label)
+    concurrent_sweep(sim, label, short_host)
+
+
+def concurrent_sweep(sim, label, short_host):
+    i2c_uart = i2c_uart_writes(0x42, 0xA7, bytes.fromhex("4200a5ff"))
+    cases = (
+        ("uart-echo-115200", echo_writes(), "UART ECHO PASS",
+         ["+uart_echo_test", "+uart_bit_clocks=521"]),
+        ("uart-echo-9600", echo_writes(9600), "UART ECHO PASS",
+         ["+uart_echo_test", "+uart_bit_clocks=6250"]),
+        ("i2c-uart-100k", i2c_uart, "I2C UART PASS",
+         ["+i2c_uart_test", "+i2c_high_clocks=300", "+i2c_low_clocks=300"]),
+        ("i2c-uart-400k", i2c_uart, "I2C UART PASS",
+         ["+i2c_uart_test", "+i2c_high_clocks=71", "+i2c_low_clocks=79"]),
+    )
+    if short_host:
+        cases += (("uart-echo-115200-byte", echo_writes(), "UART ECHO PASS",
+                   ["+uart_echo_test", "+uart_bit_clocks=521", "+short_host"]),)
+    for name, writes, marker, options in cases:
+        program = BUILD / f"{name}.txt"
+        (ROOT / program).write_text("".join(f"{address:02x} {value:08x}\n" for address, value in writes))
+        output = simulate(sim, f"{label}-{name}", f"+uart_program={program}", *options)
+        if marker not in output:
+            raise RuntimeError(f"Missing {name} pass for {label}")
+        print(label, output.splitlines()[-2], flush=True)
+
+
+def replay(netlist, model_dir, sram_model, short_host):
+    payload = netlist.read_bytes()
+    match = re.search(rb"(?m)^module\s+(tt_um_js_protocol_emulator(?:_resident_pin_rules)?)\s*\(", payload)
+    if not match:
+        raise RuntimeError(f"No resident top module found in {netlist}")
+    local_netlist = BUILD / "netlist.v"
+    (ROOT / local_netlist).write_bytes(payload)
+    print(f"Netlist SHA-256 {sha256(payload).hexdigest()}", flush=True)
+
+    model_stage = BUILD / "cells"
+    (ROOT / model_stage).mkdir(exist_ok=True)
+    for name in ("sg13cmos5l_stdcell.v", "sg13cmos5l_udp.v"):
+        shutil.copyfile(model_dir / name, ROOT / model_stage / name)
+    cells = functional_cell_models(model_stage, BUILD, strip_specify=True)
+    define = f"-DRESIDENT_TOP={match[1].decode('ascii')}"
+    sim = compile_bench("routed", [define, "-DFUNCTIONAL", local_netlist, *cells, *sram_model])
+    protocol_sweep(sim, "routed", short_host)
+    stream_sweep(sim, "routed")
 
 
 def prepare_libraries(pdk):
@@ -220,33 +343,32 @@ def compare_host_switching(sim):
               f"{switching(trace)['cell']}", flush=True)
 
 
-def check_routed(netlist, pdk, sram_model, short_host):
-    _, models = prepare_libraries(pdk)
-    top = netlist.name.removesuffix(".nl.v").removesuffix(".v")
-    sim = compile_bench("routed", [f"-DRULES_TOP={top}", netlist, "-DFUNCTIONAL", *models, *sram_model])
-    output = simulate(sim, "routed")
-    if "PASS 16 phases" not in output:
-        raise RuntimeError("Missing routed collision pass")
-    print("routed", output.splitlines()[0], flush=True)
-    spi_sweep(sim, "routed", short_host)
-    stream_sweep(sim, "routed")
-
-
 def main():
+    global BUILD, HDL
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdk-libs", type=Path, help="CMOS5L libs.ref path for mapping and gate tests")
+    parser.add_argument("--netlist", type=Path, help="replay the suite on a mapped or routed resident netlist")
+    parser.add_argument("--cell-models", type=Path, help="CMOS5L standard-cell Verilog directory for replay")
     parser.add_argument("--short-host", action="store_true", help="enable and test 8-bit host frames")
-    parser.add_argument("--netlist", type=Path, help="test a routed unpowered netlist inside the workspace")
+    parser.add_argument("--native", action="store_true", help="use HDL tools on PATH")
     args = parser.parse_args()
-    if args.netlist and not args.pdk_libs:
-        parser.error("--netlist requires --pdk-libs for the IHP functional gate models")
+    if args.cell_models and not args.netlist:
+        parser.error("--cell-models requires --netlist")
+    if args.netlist and bool(args.pdk_libs) == bool(args.cell_models):
+        parser.error("use --netlist with either --pdk-libs or --cell-models")
+    if args.native:
+        HDL = []
+    if args.short_host:
+        BUILD /= "short-host"
+    if args.netlist:
+        BUILD /= "replay"
     (ROOT / BUILD).mkdir(parents=True, exist_ok=True)
     models = BUILD / "models"
     fetch(ROOT / models)
     sram_model = [models / name for name in MODELS]
     if args.netlist:
-        check_routed(args.netlist.resolve().relative_to(ROOT), args.pdk_libs.resolve(),
-                     sram_model, args.short_host)
+        cell_path = args.cell_models or args.pdk_libs / "sg13cmos5l_stdcell/verilog"
+        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.short_host)
         return
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
     if args.short_host:
@@ -264,12 +386,8 @@ def main():
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
     for label, sources in (("portable", prototype), ("sram", [*prototype_sram, "-DFUNCTIONAL", *sram_model])):
         sim = compile_bench(label, sources)
-        output = simulate(sim, label)
-        if "PASS 16 phases" not in output:
-            raise RuntimeError(f"Missing collision pass for {label}")
-        print(label, output.splitlines()[0], flush=True)
+        protocol_sweep(sim, label, args.short_host)
         stream_sweep(sim, label)
-        spi_sweep(sim, label, args.short_host)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 
@@ -280,11 +398,7 @@ def main():
             sim = compile_bench(label, [netlist, "-DFUNCTIONAL", *models, *sram_model])
             is_incumbent = label == "incumbent-gates"
             if not is_incumbent:
-                output = simulate(sim, label)
-                if "PASS 16 phases" not in output:
-                    raise RuntimeError("Missing mapped collision pass")
-                print(label, output.splitlines()[0], flush=True)
-                spi_sweep(sim, label, args.short_host)
+                protocol_sweep(sim, label, args.short_host)
                 if args.short_host:
                     compare_host_switching(sim)
             trace = BUILD / f"{label}.vcd"

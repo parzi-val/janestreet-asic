@@ -1,7 +1,7 @@
 `timescale 1ps/1ps
 `default_nettype none
-`ifndef RULES_TOP
-`define RULES_TOP tt_um_js_protocol_emulator
+`ifndef RESIDENT_TOP
+`define RESIDENT_TOP tt_um_js_protocol_emulator
 `endif
 
 module tb_rules;
@@ -9,13 +9,33 @@ module tb_rules;
     reg clk = 0, rst_n = 0, measure = 0;
     always #(TICK/2) clk = !clk;
     reg [7:0] ui = 0, gpio = 0;
+    bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
+    bit uart_tx_active;
     integer pad_ps = 0;
     wire [7:0] uo, out, oe, input_pads, output_pads, enable_pads;
-    assign #(pad_ps) input_pads = gpio;
+    tri1 dq, sda;
+    assign dq = gpio[0] ? 1'bz : 1'b0;
+    assign dq = enable_pads[0] ? output_pads[0] : 1'bz;
+    assign sda = gpio[1] ? 1'bz : 1'b0;
+    assign sda = enable_pads[1] ? output_pads[1] : 1'bz;
+    assign #(pad_ps) input_pads = {gpio[7:2], use_i2c_bus ? sda : gpio[1],
+                                   use_onewire_bus ? dq : gpio[0]};
     assign #(pad_ps) output_pads = out;
     assign #(pad_ps) enable_pads = oe;
+    always @(oe[0])
+        if (check_uart_pins && oe[0] !== 0)
+            $fatal(1, "UART drives GPIO0 while receiving");
+    always @(enable_pads[0] or output_pads[0])
+        if (use_onewire_bus && enable_pads[0] && output_pads[0] !== 0)
+            $fatal(1, "1-Wire drives DQ high");
+    always @(enable_pads[1] or output_pads[1])
+        if (use_i2c_bus && enable_pads[1] && output_pads[1] !== 0)
+            $fatal(1, "I2C drives SDA high");
+    always @(sda)
+        if (i2c_ack_high && sda !== 0)
+            $fatal(1, "I2C target released ACK while SCL was high");
 
-    `RULES_TOP dut (
+    `RESIDENT_TOP dut (
         .clk(clk), .rst_n(rst_n), .ena(1'b1), .ui_in(ui), .uo_out(uo),
         .uio_in(input_pads), .uio_out(out), .uio_oe(oe)
     );
@@ -41,9 +61,8 @@ module tb_rules;
         for (integer i = 0; i < 8; i++) beat(0, value[4*i+:4], ignored);
     endtask
 
-    task automatic expect_reg(input [7:0] address, input [31:0] expected);
+    task automatic read_reg(input [7:0] address, output [31:0] value);
         reg [3:0] ignored, nibble;
-        reg [31:0] value;
         beat(1, 0, ignored);
         beat(0, address[3:0], ignored);
         beat(0, address[7:4], ignored);
@@ -51,19 +70,31 @@ module tb_rules;
             beat(0, 0, nibble);
             value[4*i+:4] = nibble;
         end
+    endtask
+
+    task automatic expect_reg(input [7:0] address, input [31:0] expected);
+        reg [31:0] value;
+        read_reg(address, value);
         if (value !== expected)
             $fatal(1, "Register %h returned %h, expected %h", address, value, expected);
     endtask
 
-    task automatic byte_transfer(input bit writing, input [7:0] address, input [7:0] value);
+    task automatic byte_access(input bit writing, input [7:0] address, input [7:0] value,
+                               output [7:0] received);
         reg [3:0] ignored, low, high;
         beat(1, writing ? 4'h3 : 4'h2, ignored);
         beat(0, address[3:0], ignored);
         beat(0, address[7:4], ignored);
         beat(0, value[3:0], low);
         beat(0, value[7:4], high);
-        if (!writing && {high, low} !== value)
-            $fatal(1, "Byte read of %h returned %h, expected %h", address, {high, low}, value);
+        received = {high, low};
+    endtask
+
+    task automatic byte_transfer(input bit writing, input [7:0] address, input [7:0] value);
+        reg [7:0] received;
+        byte_access(writing, address, value, received);
+        if (!writing && received !== value)
+            $fatal(1, "Byte read of %h returned %h, expected %h", address, received, value);
     endtask
 
     task automatic abort_byte_write;
@@ -235,14 +266,9 @@ module tb_rules;
     endtask
 
     localparam [31:0] SPI_MOSI = 32'h962bc569, SPI_MISO = 32'h64d10be2;
-    bit spi_lsb = 0;
     time last_miso_change, min_setup = 64'hffffffffffffffff;
     always @(output_pads[1] or enable_pads[1])
         last_miso_change = $time;
-
-    function automatic integer wire_bit(input integer index);
-        wire_bit = spi_lsb ? index ^ 7 : index;
-    endfunction
 
     task automatic sample_miso(
         input integer index, input integer mode, input integer phase, input bit expected
@@ -280,6 +306,11 @@ module tb_rules;
         if (enable_pads[1] !== 0)
             $fatal(1, "Target held MISO after deselection");
     endtask
+
+    bit spi_lsb = 0;
+    function automatic integer wire_bit(input integer index);
+        wire_bit = spi_lsb ? index ^ 7 : index;
+    endfunction
 
     task automatic spi_frame(
         input integer mode, input integer phase, input integer half_ps, input integer bits,
@@ -399,9 +430,9 @@ module tb_rules;
             begin
                 @(posedge clk);
                 #50;
+                measure = 1;
                 rx_byte = stream_rx(0);
                 gpio[2] = rx_byte[wire_bit(7)];
-                measure = 1;
                 gpio[3] = 0;
                 #(6*TICK);
                 for (integer index = 0; index < BYTES; index++) begin
@@ -410,8 +441,7 @@ module tb_rules;
                     next_rx_byte = stream_rx(index + 1);
                     for (integer i = 7; i >= 0; i--)
                         transfer_spi_bit(mode, 50, half_ps, index*8 + i, rx_byte[wire_bit(i)],
-                                         i > 0 ? rx_byte[wire_bit(i-1)] : next_rx_byte[wire_bit(7)],
-                                         tx_byte[wire_bit(i)], 0);
+                                         i > 0 ? rx_byte[wire_bit(i-1)] : next_rx_byte[wire_bit(7)], tx_byte[wire_bit(i)], 0);
                     clocked_bytes++;
                 end
                 deselect_spi();
@@ -442,6 +472,402 @@ module tb_rules;
                  mode, half_ps, pad_ps, BYTES, longest_service, short_host);
     endtask
 
+    // -------------------------------------------------------------------------
+    // UART receive: 8N1, with all eight data-bit timeouts resident.
+    // -------------------------------------------------------------------------
+    integer uart_bit_clocks = 521;
+    localparam logic [31:0] UART_TX_PRELOAD = 32'hffa50042;
+
+    task automatic uart_timing;
+        if ($value$plusargs("uart_bit_clocks=%d", uart_bit_clocks) && uart_bit_clocks < 1)
+            $fatal(1, "UART bit period must be positive");
+    endtask
+
+    task automatic load_uart_rules;
+        string program_path;
+        integer file_id, scanned;
+        reg [7:0] address;
+        reg [31:0] value;
+        if (!$value$plusargs("uart_program=%s", program_path))
+            $fatal(1, "Set +uart_program for UART test");
+        file_id = $fopen(program_path, "r");
+        if (!file_id) $fatal(1, "Cannot open %s", program_path);
+        scanned = $fscanf(file_id, "%h %h", address, value);
+        while (scanned == 2) begin
+            write_reg(address, value);
+            scanned = $fscanf(file_id, "%h %h", address, value);
+        end
+        if (!$feof(file_id)) $fatal(1, "Invalid program file %s", program_path);
+        $fclose(file_id);
+    endtask
+
+    task automatic send_uart_byte(input [7:0] data, input bit good_stop);
+        gpio[0] = 0;
+        #(uart_bit_clocks * TICK);
+        for (integer i = 0; i < 8; i++) begin
+            gpio[0] = data[i];
+            #(uart_bit_clocks * TICK);
+        end
+        gpio[0] = good_stop;
+        #(uart_bit_clocks * TICK);
+    endtask
+
+    task automatic uart_receive;
+        integer uart_byte_arg;
+        reg [7:0] test_byte;
+        uart_timing();
+        gpio[0] = 1;
+        gpio[7] = 1;    // always-active qualify pin for rule_serial
+        load_uart_rules();
+        check_uart_pins = 1;
+        if (oe[0] !== 0) $fatal(1, "UART drives GPIO0 before START");
+        write_reg(8'h00, 1);
+        repeat (4) @(negedge clk);
+        test_byte = $value$plusargs("uart_byte=%h", uart_byte_arg) ? uart_byte_arg[7:0] : 8'hA5;
+        send_uart_byte(test_byte, 0);
+        expect_reg(8'h06, 0);  // Bad stop: no payload or TX underrun.
+        gpio[0] = 1;
+        #(uart_bit_clocks * TICK);
+        send_uart_byte(test_byte, 1);
+        send_uart_byte(~test_byte, 1);
+        expect_reg(8'h06, 32'h10);  // Two back-to-back frames queued.
+        expect_reg(8'h07, {24'b0, test_byte});
+        expect_reg(8'h07, {24'b0, ~test_byte});
+        expect_reg(8'h06, 0);
+        write_reg(8'h00, 2);
+        $display("UART PASS byte=%02h clocks_per_bit=%0d bad stop rejected", test_byte, uart_bit_clocks);
+    endtask
+
+    task automatic expect_uart_tx_byte(input [7:0] expected);
+        reg [7:0] actual;
+        @(negedge out[4]);
+        uart_tx_active = 1;
+        #(uart_bit_clocks * TICK / 2);
+        if (oe[4] !== 1 || out[4] !== 0)
+            $fatal(1, "UART TX did not hold the start bit low");
+        for (integer bit_index = 0; bit_index < 8; bit_index++) begin
+            #(uart_bit_clocks * TICK);
+            if (oe[4] !== 1) $fatal(1, "UART TX released the pin mid-frame");
+            actual[bit_index] = out[4];
+        end
+        #(uart_bit_clocks * TICK);
+        if (oe[4] !== 1 || out[4] !== 1 || actual !== expected)
+            $fatal(1, "UART TX byte or stop mismatch: got %02h expected %02h", actual, expected);
+        uart_tx_active = 0;
+    endtask
+
+    task automatic uart_transmit;
+        uart_timing();
+        gpio[7] = 1;
+        load_uart_rules();
+        expect_reg(8'h16, 4);
+        write_reg(8'h10, 1);
+        wait (oe[4] === 1 && out[4] === 1);
+        for (integer index = 0; index < 4; index++)
+            expect_uart_tx_byte(UART_TX_PRELOAD[index*8+:8]);
+        expect_reg(8'h16, 0);
+        #(2 * uart_bit_clocks * TICK);
+        if (oe[4] !== 1 || out[4] !== 1)
+            $fatal(1, "UART TX pin did not remain high when idle");
+        write_reg(8'h16, 8'h96);
+        expect_uart_tx_byte(8'h96);
+        expect_reg(8'h16, 0);
+        write_reg(8'h10, 2);
+        if (oe[4] !== 0) $fatal(1, "UART TX pin did not release after STOP");
+        $display("UART TX PASS 5 bytes clocks_per_bit=%0d", uart_bit_clocks);
+    endtask
+
+    task automatic uart_echo;
+        localparam logic [39:0] PAYLOAD = 40'h3cff00a555;
+        reg [31:0] rx_status, tx_status, data;
+        reg [7:0] byte_data, ignored;
+        bit peer_sending;
+        bit short_host;
+
+        short_host = $test$plusargs("short_host");
+        uart_timing();
+        gpio[0] = 1;
+        gpio[7] = 1;
+        load_uart_rules();
+        check_uart_pins = 1;
+        if (oe[0] !== 0) $fatal(1, "UART echo drives its RX pin before START");
+        write_reg(8'h00, 1);
+        write_reg(8'h10, 1);
+        wait (oe[4] === 1 && out[4] === 1);
+        fork
+            begin
+                peer_sending = 1;
+                for (integer index = 0; index < 5; index++)
+                    send_uart_byte(PAYLOAD[index*8+:8], 1);
+                peer_sending = 0;
+            end
+            begin
+                for (integer index = 0; index < 5; index++) begin
+                    do begin
+                        // Match service_echo's register sequence on the board host.
+                        read_reg(8'h06, rx_status);
+                        read_reg(8'h16, tx_status);
+                        if ((rx_status[8:6] | tx_status[8:6]) !== 0)
+                            $fatal(1, "UART echo FIFO fault");
+                    end while (rx_status[5:3] == 0 || tx_status[2:0] == 4);
+                    if (short_host) begin
+                        byte_access(0, 8'h07, 0, byte_data);
+                        byte_access(1, 8'h16, byte_data, ignored);
+                    end else begin
+                        read_reg(8'h07, data);
+                        write_reg(8'h16, {24'b0, data[7:0]});
+                    end
+                end
+            end
+            begin
+                for (integer index = 0; index < 5; index++) begin
+                    expect_uart_tx_byte(PAYLOAD[index*8+:8]);
+                    if (index == 0 && !peer_sending)
+                        $fatal(1, "UART echo did not transmit while the peer was sending");
+                end
+            end
+        join
+        expect_reg(8'h06, 0);
+        expect_reg(8'h16, 0);
+        write_reg(8'h00, 2);
+        write_reg(8'h10, 2);
+        $display("UART ECHO PASS 5 bytes with overlapping RX and TX clocks_per_bit=%0d short=%0d",
+                 uart_bit_clocks, short_host);
+    endtask
+
+    // -------------------------------------------------------------------------
+    // 1-Wire: reset + presence pulse timing, prescaler=255 (4.267 µs/tick)
+    // -------------------------------------------------------------------------
+    localparam integer OW_DELAY_MIN_NS  = 15_000;
+    localparam integer OW_DELAY_MAX_NS  = 60_000;
+    localparam integer OW_PULSE_MIN_NS  = 60_000;
+    localparam integer OW_PULSE_MAX_NS  = 240_000;
+
+    task automatic load_onewire_rules;
+        string program_path;
+        integer file_id, scanned;
+        reg [7:0] address;
+        reg [31:0] value;
+        if (!$value$plusargs("onewire_program=%s", program_path))
+            $fatal(1, "Set +onewire_program for 1-Wire test");
+        file_id = $fopen(program_path, "r");
+        if (!file_id) $fatal(1, "Cannot open %s", program_path);
+        scanned = $fscanf(file_id, "%h %h", address, value);
+        while (scanned == 2) begin
+            write_reg(address, value);
+            scanned = $fscanf(file_id, "%h %h", address, value);
+        end
+        if (!$feof(file_id)) $fatal(1, "Invalid program file %s", program_path);
+        $fclose(file_id);
+    endtask
+
+    task automatic onewire_presence;
+        time t_release, t_drive, t_release2;
+        time delay_ns, pulse_ns, min_delay, max_delay;
+        use_onewire_bus = 1;
+        gpio[0] = 1;
+        write_reg(8'h0f, rule(3, 1, 0, 1));  // A stale rule could intercept reset qualification.
+        load_onewire_rules();
+        write_reg(8'h00, 1);
+        repeat (4) @(negedge clk);
+
+        min_delay = OW_DELAY_MAX_NS;
+        max_delay = 0;
+        for (integer trial = 0; trial < 4; trial++) begin
+            repeat (34 + 61*trial) @(negedge clk);
+            gpio[0] = 0;
+            #(trial[0] ? 36000*TICK : 480_000_000);
+            gpio[0] = 1;
+            t_release = $time;
+            #1;
+            if (dq !== 1) $fatal(1, "1-Wire master release did not raise DQ");
+
+            wait (dq === 0);
+            t_drive = $time;
+            wait (dq === 1);
+            t_release2 = $time;
+
+            delay_ns = (t_drive - t_release) / 1000;
+            pulse_ns  = (t_release2 - t_drive) / 1000;
+            if (delay_ns < OW_DELAY_MIN_NS || delay_ns > OW_DELAY_MAX_NS)
+                $fatal(1, "1-Wire presence delay %0d ns outside 15–60 µs", delay_ns);
+            if (pulse_ns < OW_PULSE_MIN_NS || pulse_ns > OW_PULSE_MAX_NS)
+                $fatal(1, "1-Wire presence pulse %0d ns outside 60–240 µs", pulse_ns);
+            if (delay_ns < min_delay) min_delay = delay_ns;
+            if (delay_ns > max_delay) max_delay = delay_ns;
+            repeat (4) @(negedge clk);
+            expect_reg(8'h01, 1);  // Running, idle, bus released.
+        end
+        write_reg(8'h00, 2);
+        $display("ONEWIRE PASS 4 resets delay=%0d..%0d ns pulse=%0d ns", min_delay, max_delay, pulse_ns);
+    endtask
+
+    // -------------------------------------------------------------------------
+    // I²C target: address match, open-drain response and repeated START
+    // Lane 0: input=SCL (GPIO0), output=SDA (GPIO1)
+    // -------------------------------------------------------------------------
+    integer i2c_high_clocks = 300, i2c_low_clocks = 300;
+
+    task automatic i2c_timing;
+        if ($value$plusargs("i2c_high_clocks=%d", i2c_high_clocks) && i2c_high_clocks < 1)
+            $fatal(1, "I2C high period must be positive");
+        if ($value$plusargs("i2c_low_clocks=%d", i2c_low_clocks) && i2c_low_clocks < 1)
+            $fatal(1, "I2C low period must be positive");
+    endtask
+
+    task automatic load_i2c_rules;
+        string program_path;
+        integer file_id, scanned;
+        reg [7:0] address;
+        reg [31:0] value;
+        if (!$value$plusargs("i2c_program=%s", program_path))
+            $fatal(1, "Set +i2c_program for I2C test");
+        file_id = $fopen(program_path, "r");
+        if (!file_id) $fatal(1, "Cannot open %s", program_path);
+        scanned = $fscanf(file_id, "%h %h", address, value);
+        while (scanned == 2) begin
+            write_reg(address, value);
+            scanned = $fscanf(file_id, "%h %h", address, value);
+        end
+        if (!$feof(file_id)) $fatal(1, "Invalid program file %s", program_path);
+        $fclose(file_id);
+    endtask
+
+    task automatic i2c_start;
+        gpio[1] = 1;
+        #(i2c_low_clocks * TICK);
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        gpio[1] = 0;
+        #(i2c_high_clocks * TICK);
+        gpio[0] = 0;
+    endtask
+
+    task automatic i2c_stop;
+        gpio[1] = 0;
+        #(i2c_low_clocks * TICK);
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        gpio[1] = 1;
+        #(i2c_high_clocks * TICK);
+    endtask
+
+    task automatic i2c_address(input [7:0] address_byte, input bit ack);
+        for (integer b = 7; b >= 0; b--) begin
+            gpio[1] = address_byte[b];
+            #(i2c_low_clocks * TICK);
+            gpio[0] = 1;
+            #(i2c_high_clocks * TICK);
+            gpio[0] = 0;
+        end
+
+        gpio[1] = 1;
+        #(i2c_low_clocks * TICK);
+        if (sda !== !ack || oe[1] !== ack)
+            $fatal(1, "I2C ACK before SCL rose for %02h: expected %b, got SDA=%b OE=%b",
+                   address_byte, ack, sda, oe[1]);
+        i2c_ack_high = ack;
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        if (sda !== !ack || oe[1] !== ack)
+            $fatal(1, "I2C ACK level changed while SCL was high for %02h", address_byte);
+        i2c_ack_high = 0;
+        gpio[0] = 0;
+    endtask
+
+    task automatic i2c_read_byte(input [7:0] expected, input bit ack);
+        reg [7:0] received;
+        gpio[1] = 1;
+        for (integer b = 7; b >= 0; b--) begin
+            #(i2c_low_clocks * TICK);
+            gpio[0] = 1;
+            received[b] = sda;
+            #(i2c_high_clocks * TICK);
+            if (sda !== received[b])
+                $fatal(1, "I2C data bit %0d changed while SCL was high", b);
+            gpio[0] = 0;
+        end
+        if (received !== expected)
+            $fatal(1, "I2C data mismatch: got %02h expected %02h", received, expected);
+
+        gpio[1] = !ack;
+        #(i2c_low_clocks * TICK);
+        if (sda !== !ack || oe[1] !== 0)
+            $fatal(1, "I2C target drove SDA in the controller ACK/NAK slot");
+        gpio[0] = 1;
+        #(i2c_high_clocks * TICK);
+        gpio[0] = 0;
+    endtask
+
+    task automatic i2c_read;
+        integer expected_byte, target_address;
+        i2c_timing();
+        if (!$value$plusargs("i2c_byte=%h", expected_byte))
+            expected_byte = 8'h28;
+        if (!$value$plusargs("i2c_address=%h", target_address))
+            target_address = 7'h42;
+
+        gpio[1:0] = 2'b11;
+        use_i2c_bus = 1;
+        load_i2c_rules();
+        write_reg(8'h00, 1);
+        repeat (4) @(negedge clk);
+
+        i2c_start();
+        i2c_address({target_address[6:0] ^ 7'h01, 1'b1}, 0);
+        i2c_start();
+        i2c_address({target_address[6:0], 1'b0}, 0);
+        i2c_start();
+        i2c_address({target_address[6:0], 1'b1}, 1);
+        i2c_read_byte(expected_byte[7:0], 1);
+        i2c_read_byte(expected_byte[7:0], 0);
+        i2c_stop();
+        expect_reg(8'h01, 1);
+
+        i2c_start();
+        i2c_address({target_address[6:0], 1'b1}, 1);
+        i2c_read_byte(expected_byte[7:0], 0);
+        i2c_stop();
+        expect_reg(8'h01, 1);
+        write_reg(8'h00, 2);
+
+        $display("I2C PASS address=0x%02h data=0x%02h clocks high=%0d low=%0d",
+                 target_address[6:0], expected_byte[7:0], i2c_high_clocks, i2c_low_clocks);
+    endtask
+
+    task automatic i2c_with_uart;
+        uart_timing();
+        i2c_timing();
+        gpio[1:0] = 2'b11;
+        gpio[7] = 1;
+        use_i2c_bus = 1;
+        load_uart_rules();
+        write_reg(8'h00, 1);
+        write_reg(8'h10, 1);
+        wait (oe[4] === 1 && out[4] === 1);
+        fork
+            begin
+                i2c_start();
+                i2c_address(8'h85, 1);
+                if (!uart_tx_active)
+                    $fatal(1, "I2C address ACK did not overlap a UART frame");
+                i2c_read_byte(8'ha7, 1);
+                i2c_read_byte(8'ha7, 0);
+                i2c_stop();
+            end
+            begin
+                for (integer index = 0; index < 4; index++)
+                    expect_uart_tx_byte(UART_TX_PRELOAD[index*8+:8]);
+            end
+        join
+        expect_reg(8'h01, 1);
+        expect_reg(8'h16, 0);
+        write_reg(8'h00, 2);
+        write_reg(8'h10, 2);
+        $display("I2C UART PASS 2 read bytes and 4 UART frames clocks high=%0d low=%0d",
+                 i2c_high_clocks, i2c_low_clocks);
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -463,6 +889,18 @@ module tb_rules;
                 spi_continuous(spi_mode, spi_half_ps, $test$plusargs("short_host"));
             else
                 spi_target(spi_mode, spi_half_ps);
+        end else if ($test$plusargs("uart_test")) begin
+            uart_receive();
+        end else if ($test$plusargs("uart_tx_test")) begin
+            uart_transmit();
+        end else if ($test$plusargs("uart_echo_test")) begin
+            uart_echo();
+        end else if ($test$plusargs("i2c_uart_test")) begin
+            i2c_with_uart();
+        end else if ($test$plusargs("onewire_test")) begin
+            onewire_presence();
+        end else if ($test$plusargs("i2c_test")) begin
+            i2c_read();
         end else if ($value$plusargs("half=%d", half)) begin
             if (half < 1) $fatal(1, "A half interval must be at least one clock");
             stream(half, $test$plusargs("incumbent"));
@@ -478,7 +916,7 @@ module tb_rules;
     end
 
     initial begin
-        #(80_000*TICK);
+        #(64'd390_000*TICK);    // 6.5 ms covers five UART frames at 9600 baud.
         $fatal(1, "Test timed out");
     end
 endmodule
