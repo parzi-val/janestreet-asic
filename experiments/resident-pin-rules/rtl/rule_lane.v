@@ -79,7 +79,9 @@ module rule_lane #(
     rule_serial serial (
         .clk(clk), .rst_n(rst_n), .running(running), .stop(stop),
         .write_config(host_wr && host_addr == 5 && !running),
-        .write_tx(host_wr && host_addr == 6), .read_rx(host_rd && host_addr == 7),
+        // A simultaneous read/write of RX is the combined FIFO exchange.
+        .write_tx(host_wr && (host_addr == 6 || (host_rd && host_addr == 7))),
+        .read_rx(host_rd && host_addr == 7),
         .host_wdata(host_wdata), .gpio_in(gpio_in),
         .operation(commit && serial_action ? action[6:5] : 2'b0),
         .timeout(timeout), .framed_rx(framed_rx), .framed_tx(framed_tx),
