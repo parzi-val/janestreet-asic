@@ -1,14 +1,19 @@
-# Resident byte-frame layout and board demos
+# Resident response tables and board demos
 
-The 8×4 layout was built at 60 MHz from commit `1d7e10a9fbd9b8b3da7512f5ad72c8006099b565`. The GitHub artifact passed all ten Tiny Tapeout prechecks, and a fresh export matched the original RTL, hardening configuration, project metadata and project docs byte for byte. The package includes the GDS, LEF, routed netlist, source for hardening, sign-off reports and firmware. Run `shasum -a 256 -c SHA256SUMS` after extracting it. [Tiny Tapeout workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708)
+The [60 MHz, 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) at `ce088eb48a60f94376c9495d04169bbcf1d88ebd` supports both autonomous response tables and four-beat FIFO exchange. It passed all ten Tiny Tapeout prechecks. A fresh export from the layout commit matched the archived RTL, configuration, metadata and project docs byte for byte. Inside the extracted package run `shasum -a 256 -c SHA256SUMS` to verify the files.
 
 | Check | Result |
 |---|---|
-| Extracted layout at 60 MHz | +6.120 ns worst setup and +0.119 ns worst hold slack. LVS matched. Both SRAM rails connected. STA reported 85 fanout, three capacitance and three slew violations. |
-| Routed SPI, simulated pin host | 32 full-duplex bytes at 7.5 MHz in modes 0–3 using byte frames, with 5 ns of added delay in each direction. |
-| Routed SPI, modeled RP2350 PIO host | Mode 0 passed 32 full-duplex bytes at 5 MHz and produced a MISO data mismatch at 7.5 MHz. The 5 MHz trial took about 1.49 µs for the longest RX-pop/TX-push pair. The comparison assumes ready DMA FIFOs and includes the PIO cadence, a two-flop synchronizer and the same 5 ns delays. |
-| Routed addressed I²C and UART TX | Address `0x42` returned `a7a7` at 100 and 400 kHz while UART sent `4200a5ff` at 115200 baud. Address ACK overlapped a UART frame. |
-| Physical throughput | Pending an RP2350B demo board with the Resident DUT and a peer. |
+| Extracted layout at 60 MHz | Worst setup slack +5.877 ns and hold +0.108 ns across three timing corners. LVS matched. Final routing and antenna checks reported zero errors. |
+| Electrical limits | 88 fanout violations, six capacitance violations and zero slew violations at the worst count for each. In the fast corner 87 over-limit drivers are clock buffers. All six capacitance violations are SRAM outputs. |
+| SRAM power | Initial grid generation flagged disconnected shapes. The next step replaced stripes over the SRAM. The final IR-drop report confirms all VPWR and VGND shapes connected. The aggregate metrics retain the initial grid count. |
+| Autonomous SPI | 266 bytes in one transfer at 7.5 MHz in modes 0–3 with 5 ns delay each way. The second lane accessed SRAM or calculated a running CRC simultaneously. |
+| RP2350 controller replay | The assembled mode-0 controller produced 4,256 edges. All 266 CRC replies matched in functional routed simulation. |
+| RP2350 FIFO host model | Mode 0 passed 32 full-duplex bytes at 5 and 7.5 MHz with exchange enabled. The longest 7.5 MHz refill pair took 625 ns with ready DMA and 729 ns with three extra cycles per beat. |
+| Concurrent I²C and UART TX | Address 0x42 returned a7a7 at 100 and 400 kHz while UART sent 4200a5ff at 115200 baud. |
+| Physical throughput | Pending hardware. The gate tests use functional models with external pin delays. Static timing is a separate check. |
+
+For the first trial use the single-board CRC demo. It needs no external controller. Use FIFO mode to exchange arbitrary bytes with a separate peer.
 
 ## Set up the Tiny Tapeout board
 
@@ -20,7 +25,7 @@ For a checkout, generate the same firmware data that ships in the archive.
 python3 experiments/resident-pin-rules/board/generate_demos.py resident_data.py
 ```
 
-Copy `resident_host.py`, `resident_frames.py`, `resident_demos.py` and `resident_data.py` to the Tiny Tapeout board with `mpremote`. Copy `resident_peer.py` and the same `resident_data.py` to a separate MicroPython Pico. Connect a common ground and use 3.3 V GPIO. Choose the SPI or I²C harness below before applying power because the two fixtures share pins.
+Copy `resident_host.py`, `resident_frames.py`, `resident_demos.py` and `resident_data.py` to the Tiny Tapeout board with `mpremote`. For the two-board trials only, copy `resident_peer.py` and the same `resident_data.py` to a separate MicroPython Pico. Connect a common ground and use 3.3 V GPIO. Choose the SPI or I²C harness below before applying power because the two fixtures share pins.
 
 In the Tiny Tapeout REPL, use the existing board handle `tt` and select the Resident project entry for the installed shuttle. The example uses the release top's name. Resetting or switching projects clears Resident's loaded program.
 
@@ -54,7 +59,7 @@ The script loads the CRC table into lane 0, sends `123456789`, every possible by
 
 Each bit uses 16 controller cycles at 120 MHz for a nominal 7.5 MHz SPI clock. The program checks the 4,256 clock edges and rejects controller FIFO stalls or target FIFO errors. A logic analyzer can verify the physical clock and pin timing. [RP2350 PIO register definitions](https://github.com/raspberrypi/pico-sdk/blob/2.2.0/src/rp2350/hardware_regs/include/hardware/regs/pio.h) · [MicroPython DMA](https://docs.micropython.org/en/latest/library/rp2.DMA.html)
 
-The MicroPython 1.24.1 assembler emitted ten instructions for this controller. A desktop test replayed the assembled timing and actual data stream against functional mapped gates with 5 ns pin delays and a modeled two-stage input synchronizer. The MicroPython Unix port checked the loader and CRC comparisons with peripheral stubs. Board measurements are pending.
+The MicroPython 1.24.1 assembler emitted ten instructions for this controller. A desktop test replayed the assembled timing and actual data stream against functional routed gates with 5 ns pin delays and a modeled two-stage input synchronizer. The MicroPython Unix port checked the loader and CRC comparisons with peripheral stubs. Board measurements are pending.
 
 ## SPI stream and FIFO timing
 
@@ -67,13 +72,13 @@ The MicroPython 1.24.1 assembler emitted ten instructions for this controller. A
 
 1. In the peer REPL, run `from resident_peer import spi_peer, exchange_spi` and `peer = spi_peer()`. The peer starts in mode 0 at a requested 5 MHz, prints its configured rate, and holds CS high. Verify SCK frequency and continuous clocking with a logic analyzer.
 2. On the Tiny Tapeout board, import `prepare_spi` and `stream_spi` from `resident_demos`. Run `prepare_spi(host)` to load the rules, preload four TX bytes, and start lane 0. Then run `stream_spi(host)` to arm byte-paced DMA.
-3. Within ten seconds of the arm message, run `exchange_spi(peer)` on the peer. The peer checks all 32 MISO bytes. Resident checks all 32 MOSI bytes, 512 SPI edges, empty FIFOs and clear FIFO fault flags. For a 7.5 MHz board trial use `spi_peer(7_500_000)` and record the result separately. The current PIO model fails the continuous 7.5 MHz trial.
+3. Within ten seconds of the arm message, run `exchange_spi(peer)` on the peer. The peer checks all 32 MISO bytes. Resident checks all 32 MOSI bytes, 512 SPI edges, empty FIFOs and clear FIFO fault flags. For a 7.5 MHz board trial use `spi_peer(7_500_000)` and record the result separately. At 7.5 MHz use the combined exchange below. The separate read and write commands miss the service deadline in the PIO model.
 4. To measure FIFO service, start with a fresh host and rerun `prepare_spi(host)`. Run `exchange_spi(peer, 4)` and then `time_fifo_refill(host)` on the Tiny Tapeout board. The benchmark times four actual RX pops and TX pushes in one DMA batch, checks both FIFO levels and the received data, and reports aggregate wall time at microsecond resolution. Run repeated fresh trials for stable readings.
 5. With the lanes stopped, `time_frames(host)` measures 128 write/read pairs at both frame widths using the lane 1 timer register. This exposes the host-link cost separately from the four-pair FIFO benchmark.
 
-### Experimental four-beat hardware
+### Four-beat exchange
 
-The prechecked `1d7e10a` layout uses the default byte-frame commands. On a DUT built with `--byte-frames --fifo-exchange`, repeat the same mode-0 test with `stream_spi(host, exchange=True)` and `peer = spi_peer(7_500_000)`. The matching four-pair benchmark is `time_fifo_refill(host, exchange=True)`. These switches require the experimental hardware. The exchange passed the 7.5 MHz host model at the RTL and mapped stages.
+On this DUT use `stream_spi(host, exchange=True)` and `peer = spi_peer(7_500_000)`. The matching four-pair benchmark is `time_fifo_refill(host, exchange=True)`. The earlier byte-frame-only layout lacks these commands.
 
 For continuous throughput, capture CS, SCK, request and ACK together. Verify that all 31 byte boundaries have the same rising-edge spacing as the 224 within-byte intervals, nominally 133.33 ns at 7.5 MHz. Report any inter-byte gaps separately. The four-pair timer measures the aggregate time after the peer stops. Live timing needs the capture because the watcher can miss SCK edges if its previous interrupt blocks for too long.
 
@@ -93,15 +98,26 @@ For continuous throughput, capture CS, SCK, request and ACK together. Verify tha
 
 ## Reproduce the simulation and archive
 
-Use Icarus Verilog on `PATH` and the two IHP standard-cell Verilog model files from the PDK revision recorded in the GitHub artifact.
+Use Icarus Verilog on PATH. From a checkout of the release branch, download the four named artifacts of run 51295827589 into separate directories under `build/artifacts`. Supply the standard-cell Verilog directory from the IHP PDK revision in the submission and MicroPython v1.24.1's `ports/rp2/modules/rp2.py`. The replay script checks the assembler hash. For the exact archived project docs, export the source from the pinned layout commit in its own checkout.
 
 ```sh
-python3 experiments/resident-pin-rules/run.py --native --short-host \
-  --netlist /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
-  --cell-models /path/to/pdk-cells
-python3 experiments/resident-pin-rules/board/replay_board.py \
-  /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
-  /path/to/pdk-cells build/board-replay
+# In the layout checkout at ce088eb
+python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange \
+  --author parzi-val --output build/fresh-stage
+
+# In the release checkout
+exp=experiments/resident-pin-rules
+artifacts=build/artifacts
+net=$artifacts/tt_submission/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v
+cells=/path/to/pdk-cells
+assembler=/path/to/micropython/ports/rp2/modules/rp2.py
+python3 "$exp/board/replay_board.py" "$net" "$cells" build/exchange --exchange
+python3 "$exp/board/replay_crc.py" "$net" "$cells" "$assembler" build/crc > build/routed-crc.log
+python3 "$exp/compare_spi.py" "$net" "$cells" build/activity
+python3 "$exp/board/pack_release.py" --artifacts "$artifacts" \
+  --fresh-stage /path/to/layout/build/fresh-stage --board-replay build/exchange \
+  --crc-replay build/routed-crc.log --activity build/activity/counts.json \
+  --output build/resident-lookahead.tar.gz
 ```
 
-`pack_release.py --help` lists the input directories. `--artifacts` is the parent of the GitHub `tt_submission` and `precheck_reports` downloads. `--fresh-stage` is an export from the pinned layout checkout using `evaluation/export_tt.py resident-pin-rules --sram --byte-frames --author parzi-val`. Save the first replay to the file passed as `--fresh-replay`. `--signoff` takes the routed `metrics.json` and `openroad-irdropreport.log` from the hardening job. The archive is a local copy of the exact prechecked layout with the new host software alongside it.
+The downloaded directories are `tt_submission`, `GDS_logs`, `precheck_reports` and `resident-routed-replay`. To rerun the protocol regression locally use `python3 "$exp/run.py" --native --fifo-exchange --lookahead --netlist "$net" --cell-models "$cells"`. The archive preserves the original workflow replay alongside the new board and switching tests.
