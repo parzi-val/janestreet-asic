@@ -1,0 +1,13 @@
+# Fixed-rate SPI target using external SCK feedback to align each bit.
+# SCK=0 MISO=1 MOSI=2 CSn=3. Use the matching controller clock.
+    format raw bits=8 tx rx
+    phases clock-feedback sample-trailing {polarity}
+    first {first}
+    second {second}
+select:
+    waitpin 3 0
+    route sample=2 data=1
+    shift {frame_bytes}
+    route sample=2
+    waitpin 3 1
+    jump select

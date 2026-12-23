@@ -1,0 +1,59 @@
+; Full-duplex target on SCK=0 MISO=1 MOSI=2 CSn=3.
+select:
+    ldi r4, {frame_bytes}
+    pop r0
+    ldi r2, 8
+    {preload_shift}
+    {preload_pin}
+wait_select:
+    getc 3
+    bc wait_select
+    oe_on 2
+    jmp {first_edge}
+
+phase0:
+    pop r0
+    ldi r2, 8
+bit0:
+    shl r0
+    putc 1
+leading0:
+    getc 0
+    {leading} leading0
+    getc 2
+    rol r1
+trailing0:
+    getc 0
+    {trailing} trailing0
+    addi r2, -1
+    bnz bit0
+    push r1
+    addi r4, -1
+    bnz phase0
+    jmp deselect
+
+phase1:
+    pop r0
+    ldi r2, 8
+leading1:
+    getc 0
+    {leading} leading1
+    shl r0
+    putc 1
+trailing1:
+    getc 0
+    {trailing} trailing1
+    getc 2
+    rol r1
+    addi r2, -1
+    bnz leading1
+    push r1
+    addi r4, -1
+    bnz phase1
+
+deselect:
+    oe_off 2
+wait_deselect:
+    getc 3
+    bnc wait_deselect
+    jmp select

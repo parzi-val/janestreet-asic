@@ -89,6 +89,26 @@ From this directory, these targets use Icarus Verilog and Yosys from PATH. With 
 
 ## Shared coverage results
 
+### Host-assisted I²C target
+
+`examples/i2c_target_read.asm` serves a one-byte read on a 100 kHz bus. GPIO0 observes SCL. GPIO1 is open-drain SDA. Fit pull-ups on both lines and arm the program from bus idle.
+
+The shifter captures the address byte into the RX FIFO. During the address-to-ACK window, the host reads that byte and enqueues `0x00` to ACK or `0xff` to NACK. For an accepted read the host immediately queues the response byte. The shifter holds SDA through the high phase, sends the response, and releases SDA for the controller's NACK and STOP. After a rejected request the program waits for host STOP. The host starts the program again for the next transaction.
+
+The address `0x42` test returned `0xa7` and rejected both an adjacent address and the write direction. The fixture checked open-drain operation and SDA stability during high SCL. All three cases passed at 30 and 60 MHz in RTL and zero-delay simulation of the original routed shifter. This demo depends on the host meeting the ACK deadline. The tests used a simulated host and covered a single read. [Original routed shifter](../../docs/shifter-signoff.md)
+
+### 1-Wire presence
+
+The 25-word `examples/onewire_presence.asm` program answers a 1-Wire reset on open-drain GPIO6. It qualifies the low reset with a sample near 470 µs, waits for release, then emits a presence pulse. The fixture rejects a 100 µs pulse and answers successive 480 and 600 µs resets. At 60 MHz the routed replay measured about 20.08 µs from reset release to presence and a 120.05 µs low pulse. The RTL and original routed netlist also passed at 30 MHz. A short pulse that fails qualification sets the existing branchable tail-fault bit. This demo covers reset and presence. [Original routed shifter](../../docs/shifter-signoff.md)
+
+Run this fixture with the shared test runner.
+
+```sh
+python3 evaluation/run.py shifter --sim-only
+```
+
 UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the independent two-word framed link.
 
-Unported fixtures include SPI target streaming, adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
+The [SPI target fixture](../../evaluation/spi_target.py) passed 32 full-duplex bytes in all four modes at 2 MHz SCK, with 16 arrival phases, a modeled 10 ns pad round trip and 15 core clocks of CS setup. The program follows the external SCK using clock feedback and timer offsets calibrated to the peer rate. The tested programs use a configured frame length.
+
+Unported fixtures include adaptive serial, full 1-Wire sensor replies and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)

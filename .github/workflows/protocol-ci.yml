@@ -61,3 +61,28 @@ jobs:
           path: build/resident-pin-rules/**/*.log
           if-no-files-found: ignore
           retention-days: 14
+
+  firmware:
+    name: Firmware target and driver tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the HDL tool image
+        run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+      - name: Exercise the shared SPI peer and both 1-Wire ports
+        run: |
+          python3 evaluation/coverage.py pio pru shifter reactive-portable reactive-sram --case spi-target
+          python3 evaluation/coverage.py pio pru --case onewire-spi --case onewire-driver
+      - name: Test shifter I²C target and presence at both clocks
+        run: python3 evaluation/run.py shifter --sim-only
+      - name: Upload firmware logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: firmware-ports
+          path: build/protocol-coverage/**/*.log
+          if-no-files-found: ignore
+          retention-days: 14

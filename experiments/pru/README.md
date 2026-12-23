@@ -72,4 +72,8 @@ Generic Yosys synthesis of the core reported 5,459 cells and 1,735 flip-flops. T
 
 UART TX/RX, SPI controller modes 0–3, and I²C controller read, stretch and NACK passed at 30 and 60 MHz. The baseline also passed the programmed edge-triggered pulse test.
 
-Unported fixtures include SPI target streaming, adaptive serial, the 1-Wire sensor and driver fault demos, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
+The [SPI target fixture](../../evaluation/spi_target.py) passed 32 full-duplex bytes in all four modes at 2 MHz SCK, with 16 arrival phases, a modeled 10 ns pad round trip and 8 core clocks of CS setup. The mode-specific program polls the peer’s clock and preloads the first MISO bit before selection. The tested programs use a configured frame length.
+
+The [64-word DS18B20 program](examples/onewire_sensor.asm.in) passed the unmodified Arduino OneWire driver at 30 and 60 MHz. The driver received the full scratchpad, validated the good CRC, and rejected the injected bad CRC. The firmware serves Skip ROM, Convert T and Read Scratchpad through open-drain GPIO 6.
+
+Unported fixtures include adaptive serial, the telemetry-heavy and concurrent 1-Wire cases, DallasTemperature retries, concurrent I²C target and SPI, RC-5, and the low-speed USB reply. [Coverage matrix](../../evaluation/README.md#recorded-results)
