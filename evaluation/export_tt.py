@@ -111,7 +111,8 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
                                   + "\n" + (ROOT / "shared/host.md").read_text())
     if candidate == "resident-pin-rules":
         (destination / "tools").mkdir()
-        shutil.copy2(candidate_dir / "spi_program.py", destination / "tools")
+        for source in sorted(candidate_dir.glob("*_program.py")):
+            shutil.copy2(source, destination / "tools")
     else:
         for path in ("tools", "examples"):
             shutil.copytree(candidate_dir / path, destination / path,
@@ -142,6 +143,8 @@ def main():
     if args.sram and args.candidate not in SRAM_CONFIG:
         parser.error("--sram requires the reactive or resident-pin-rules candidate")
     suffix = "-sram" if args.sram else ""
+    if args.byte_frames:
+        suffix += "-byte-frames"
     destination = args.output or ROOT / "build" / f"tt-{args.candidate}{suffix}"
     export(args.candidate, destination, clock_hz, args.author, args.sram, args.byte_frames)
     print(destination)

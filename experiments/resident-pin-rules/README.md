@@ -12,10 +12,10 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 |---|---|
 | 0 | Write bit 0 to start a stopped lane and clear its counters. Write bit 1 to stop and release the output. |
 | 1 | Read running, SRAM pending, output enabled in bits 0–2 and state in bits 7–3. |
-| 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, and initial state in bits 9–5. |
-| 3 | While stopped, set the initial timer in clocks. Zero disables the timer. |
+| 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, open-drain rule output in bit 10, paired inputs in bit 11, and the secondary pin in bits 14–12. |
+| 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
-| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, and bit 9 selects LSB-first. |
+| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, bit 10 enables framed receive, and bit 11 enables framed transmit. Select one framing mode per lane. |
 | 6 | Write one TX byte. Read TX and RX counts in bits 2–0 and 5–3, followed by TX overflow, TX underrun, and RX overflow in bits 6–8. |
 | 7 | Read and pop one received byte. An empty read returns zero. |
 | 8–15 | While stopped, write a resident rule. The lowest matching row wins. |
@@ -26,7 +26,17 @@ To load the SRAM, stop both lanes and write the address to `0x20`. Write each ac
 
 An action holds the next state in bits 4–0, the output operation in bits 6–5 (keep, release, low, high), and the timer reload in bits 14–7. When bit 15 is set, the timer continues its countdown. Otherwise it reloads from the action and a zero value disarms it.
 
+With open-drain rule output enabled, the output data stays low and rules change only whether it drives the pin. A high action releases the pin in this mode.
+
+Paired-input mode uses event codes 1 and 2 for primary pin edges. Codes 0 and 3 report secondary rising and falling edges while the primary pin is high. Primary edges take priority. Timer expiry is disabled. Set action bit 14 to select the next state according to the secondary level at the event. The expected level is in bit 13, and bits 12–8 hold the next state on a mismatch. The engine samples the level when it issues an SRAM request.
+
+Timer reloads use the current prescaler phase. The first tick after a reload can arrive in fewer than prescaler + 1 clocks.
+
 Setting bit 31 of a resident rule selects serial actions. Action bits 5 and 6 then request capture and emit, respectively. Capture samples the configured data input and advances the bit index. Emit updates the output from the next indexed TX bit. The eighth capture queues a received byte and consumes one TX byte. A deselection releases output drive and discards partial-byte state. STOP also clears both four-byte FIFOs and their fault flags. Without a queued TX byte the output sends ones and a capture raises underrun. An overflow preserves the already queued bytes.
+
+Framed receive releases the output and suppresses TX activity. While its timer runs, the lane follows timeouts and ignores input edges. It buffers the eight captured bits and queues the byte only if the data input is high at the next timeout.
+
+Framed transmit advances one symbol on each timeout. A loaded rule reloads the timer at the desired bit period. The lane holds the output high between frames and consumes a queued byte when it begins the stop bit. Hold the qualifier active throughout transmission.
 
 ## Results
 
@@ -60,15 +70,94 @@ Load these pairs while stopped, preload TX via register `0x06`, and start lane 0
 | 10 MHz | 0 ns | 0.050 ns |
 | 7.5 MHz | 5 ns | 7.549 ns |
 
-The measured edge margin is for ideal digital models with the stated extra delay. The serial revision maps to 0.1118 mm² including SRAM, with +4.458 ns worst pre-layout max-delay slack at 60 MHz. It retains the earlier 20 Mb/s pulse benchmark result. The SPI test uses a preloaded four-byte burst. UART, I²C, and board-level timing are open for this engine.
+The measured edge margin is for ideal digital models with the stated extra delay. The SPI revision maps to 0.1118 mm² including SRAM, with +4.458 ns worst pre-layout max-delay slack at 60 MHz. It retains the earlier 20 Mb/s pulse benchmark result. The SPI test uses a preloaded four-byte burst. Board-level timing remains open.
 
 A separate continuous test transferred 32 bytes in both directions at 4.29 MHz with the same added pin delays. The simulated host drained and refilled the FIFOs as the peer clocked. It took about 1.833 µs to read and write one byte through the full-width host handshake, compared with 1.867 µs for a wire byte at that rate. The mode 0 continuous test failed at 5 MHz, where a wire byte takes 1.600 µs. The short burst results use preloaded transmit data.
 
-## Byte-sized host frames
+### Byte-sized host frames
 
-The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) cut the simulated host read-and-refill pair to 0.833 µs. A 7.5 MHz wire byte occupies 1.067 µs. The portable RTL, SRAM-backed RTL, and mapped-gate tests all streamed 32 full-duplex bytes at that clock in all four SPI modes with 5 ns added per pin path. They mix full-width configuration and status with byte-sized FIFO accesses, and check that an interrupted byte write commits no data. The same pre-layout mapping estimated a 461 µm² increase in cell area. At the matched 4.29 MHz rate, the byte frames reduced observed cell-output transitions from 169,579 to 135,009 over the same selected transaction. Actual sustained board throughput depends on the host's handshake service time.
+The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) shorten FIFO reads and writes. Full-width frames continue to carry configuration and status. The shared bench runs the original 4.29 MHz stream and a 7.5 MHz stream with byte access on the same build, both as 32-byte full-duplex trials with 5 ns of delay on each pin path. It also checks an interrupted write, zero extension of a full byte write, and UART echo with full-width status and byte-sized FIFO transfers.
 
-## Routed builds
+Both memory models and the IHP-mapped netlist passed all four modes at both rates, the existing concurrent demos, and 115200-baud UART echo with byte-sized FIFO access. The simulated byte read/refill pair took 0.833 µs, compared with 1.833 µs for the full-width pair. The mapped cell and SRAM estimate was 0.121526 mm².
+
+At the matched 4.29 MHz mode-0 setting, the same mapped chip model recorded 150,448 cell-output transitions with byte frames and 186,539 with full-width frames during the selected 32-byte transfer. This is a zero-delay switching proxy. [Layout and routed replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708)
+
+```sh
+python3 experiments/resident-pin-rules/run.py --short-host
+python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames
+```
+
+Pass `--short-host` when replaying a netlist built with byte-sized frames.
+
+The 8×4 byte-frame layout at `1d7e10a` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +6.120 ns and +0.119 ns. Standard cells and one SRAM occupy 0.1646 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 85 maximum-fanout, three maximum-capacitance, and three maximum-slew violations. [Byte-frame Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708)
+
+The packaged netlist passed the 7.5 MHz byte-frame and 4.29 MHz full-width streams in all four SPI modes, the concurrent demos, byte-frame UART echo, 1-Wire and the 20 Mb/s pulse benchmark in zero-delay simulation. Its SHA-256 is `981b3d0be008433f63dd77d0280f3e03a2916ea4595351bb3355a6b962505f3e`.
+
+## UART, I²C, and 1-Wire demos
+
+Load a register program while the relevant lanes are stopped. The examples expect a 60 MHz core clock.
+
+| Demo | Pins and scope | Checks passed with both memory models |
+|---|---|---|
+| `uart_program.py` | GPIO0 receives 8N1. Hold the GPIO7 qualifier high. | 9600 and 115200 baud, back-to-back frames, invalid stop bit rejection, and released RX output. |
+| `uart_tx_program.py` | GPIO4 transmits 8N1 on lane 1. Hold GPIO7 high, load the program, and write `1` to `0x10` to start. Queue bytes at `0x16` as space becomes available. | 9600 and 115200 baud, four preloaded frames, idle high, and a fifth byte queued while running. |
+| `i2c_program.py` | GPIO0 is SCL. GPIO1 is open-drain SDA and needs a pull-up. Load a 7-bit address and a read value. Each acknowledged byte returns that value. | 100 and 400 kHz clock settings, two programmed addresses, incorrect address and write requests rejected, repeated START, and two-byte reads. |
+| `onewire_program.py` | GPIO0 is open-drain DQ and needs a pull-up. The demo responds to reset with a presence pulse. | Four resets with a resolved bus, resetting successfully again after the chip’s own presence edges. |
+
+The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pulse width of 119.461 µs.
+
+## Concurrent demos
+
+Generate the two lane programs with `concurrent_program.py`. This script and the protocol generators are included in the Tiny Tapeout export under `tools/`.
+
+```sh
+python3 experiments/resident-pin-rules/concurrent_program.py uart-echo --baud 115200
+python3 experiments/resident-pin-rules/concurrent_program.py i2c-uart --address 0x42 --value 0xa7 --data 4200a5ff
+```
+
+Load each register list and write `1` to lane start registers `0x00` and `0x10`. Hold GPIO7 high to qualify UART. For echo, GPIO0 receives and GPIO4 transmits. Call `service_echo(read_register, write_register)` from the board host while both lanes run. Each successful call relays one byte between the two FIFOs over the shared nibble link.
+
+For the second demo, GPIO0 is SCL, GPIO1 is SDA, and GPIO4 transmits the queued UART bytes. Add pull-ups for I²C as required by the board. The controller can read the configured I²C value while UART is active. The tests check actual overlap at the pins. Echo relays five bytes at 9600 and 115200 baud. The I²C fixture reads two bytes at 100 and 400 kHz while the UART fixture receives four frames at 115200 baud.
+
+The full pin suite, including both concurrent demos at both rates, passed with the portable memory, SRAM model, and IHP-mapped netlist. The Yosys and ABC estimate is 0.121127 mm² of standard cells and one SRAM. [Integrated layout and replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/50744031365)
+
+## Full-width integrated layout
+
+The 8×4 SRAM layout at `479d98e` met timing at 60 MHz and passed all ten Tiny Tapeout prechecks. Extracted worst setup and hold slack were +6.658 ns and +0.123 ns. Standard cells and SRAM occupy 0.1651 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 85 maximum-fanout, three maximum-capacitance, and two maximum-slew violations. [Integrated Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50744031365)
+
+The packaged netlist passed all pin tests in zero-delay simulation. UART echo passed at 9600 and 115200 baud. The paired demo passed with 100 and 400 kHz I²C during UART transmission at 115200 baud. The exact netlist also passed all four SPI modes, the 4.29 MHz continuous SPI tests, 1-Wire, and the 20 Mb/s pulse benchmark. Its SHA-256 is `168d06b2af51d2e415a9c55073a6cd8071a8d7d2ba21a7b51f2ebb889310231a`.
+
+At the same 60 MHz target, the reactive edge-recovery USB build occupies 0.2565 mm² of standard cells and SRAM, with +2.258 ns worst setup slack. The integrated resident design uses about 36% less cell and SRAM area. Its concurrent tests cover UART echo and addressed I²C during UART transmit. The reactive build's USB test covers low-speed IN tokens and NAK replies. [Reactive USB verification](https://github.com/parzi-val/janestreet-asic/blob/experiment/edge-recovery-usb/experiments/edge-recovery-usb/README.md)
+
+## Parent layout
+
+The 8×4 SRAM layout at `777872e` passed all ten Tiny Tapeout prechecks at 60 MHz. Extracted worst setup and hold slack were +6.663 ns and +0.108 ns. Standard cells and SRAM occupy 0.1608 mm². LVS matched, both power rails were connected, and final routing and antenna violation counts were zero. STA reports 83 maximum-fanout, seven maximum-capacitance, and one maximum-slew violation. [Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/50336683871)
+
+The packaged netlist passed the same zero-delay collision, pulse-stream, UART receive, single-byte I²C, 1-Wire and SPI tests. Continuous SPI passed at 4.29 MHz in all four modes. The Verilog artifact's SHA-256 is `259a2c30d427994d089c303ed4048939971551b4691294a5d48ac5ca05229192`.
+
+## Reproduce
+
+From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
+
+```sh
+python3 experiments/resident-pin-rules/run.py
+python3 experiments/resident-pin-rules/run.py --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+python3 experiments/resident-pin-rules/run.py --short-host --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+```
+
+Use the submission artifact's Verilog and its PDK revision to replay the same pin tests on a routed build.
+
+```sh
+python3 experiments/resident-pin-rules/run.py \
+  --netlist tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
+  --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+```
+
+For replay, `--cell-models` can point directly to the standard-cell Verilog directory. Use `--native` when the HDL tools are on PATH.
+
+The runner uses the two pinned SRAM functional models from protocol CI, and writes logs, mapped netlists and waveform traces under `build/resident-pin-rules/`.
+
+## Earlier SPI-only builds
 
 Both layouts passed all 10 Tiny Tapeout prechecks. Their extracted timing met the 60 MHz internal clock target across the checked corners. LVS matched, detailed routing and antenna checks reported zero violations, and both SRAM power rails were connected.
 
@@ -83,18 +172,4 @@ The SPI column records 32-byte streams in zero-delay simulations of the delivere
 
 Both resident-rule SPI revisions passed the target streaming fixture in all four modes with portable and SRAM-backed storage. The full-width host sustained 4.29 MHz and the byte-frame host sustained 7.5 MHz. Both ran at a 60 MHz core clock, with a modeled 10 ns round trip on the SPI pins. The archived pulse-only revision at `578db4d` also passed the 20 Mb/s pulse sweep and the resident-rule and SRAM collision checks in both RTL models.
 
-UART, SPI controller, I²C controller and target, adaptive serial, 1-Wire and driver faults, RC-5, and the low-speed USB reply remain unported for the resident engine. [Coverage matrix](../../evaluation/README.md#recorded-results)
-
-## Reproduce
-
-From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
-
-```sh
-python3 experiments/resident-pin-rules/run.py
-python3 experiments/resident-pin-rules/run.py --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
-python3 experiments/resident-pin-rules/run.py --short-host --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
-```
-
-The runner uses the two pinned SRAM functional models from protocol CI, and writes logs, mapped netlists and waveform traces under `build/resident-pin-rules/`.
-
-Use `--netlist PATH` with `--pdk-libs` to repeat the functional pin tests on an unpowered routed Verilog netlist. Put the netlist inside the workspace and keep its top module name as its filename prefix. Include `--short-host` for a layout built with byte frames.
+These archived coverage rows predate the integrated pin suite above. [Coverage matrix](../../evaluation/README.md#recorded-results)

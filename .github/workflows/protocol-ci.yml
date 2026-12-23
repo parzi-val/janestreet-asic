@@ -40,3 +40,24 @@ jobs:
           path: build/ci/${{ matrix.store }}/*.log
           if-no-files-found: ignore
           retention-days: 14
+
+  resident:
+    name: Resident pin tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the HDL tool image
+        run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+      - name: Exercise both Resident memory models
+        run: python3 experiments/resident-pin-rules/run.py --short-host
+      - name: Upload Resident logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: resident-pin-tests
+          path: build/resident-pin-rules/**/*.log
+          if-no-files-found: ignore
+          retention-days: 14

@@ -83,7 +83,7 @@ def assemble(candidate, assembly, image, clock, log):
          str(assembly), "-o", str(ROOT / image), "--clock-hz", str(clock)], log)
 
 
-def functional_cell_models(model_dir=PDK, output_dir=PDK):
+def functional_cell_models(model_dir=PDK, output_dir=PDK, *, strip_specify=False):
     # Icarus does not drive the timing-check outputs of $setuphold/$recrem.
     # Bind them to the original pins for zero-delay simulation, preserving the
     # foundry's gates and sequential tables. Do not use this copy for SDF.
@@ -98,6 +98,8 @@ def functional_cell_models(model_dir=PDK, output_dir=PDK):
     functional, count = re.subn(declaration, alias_pins, source)
     if not count:
         raise RuntimeError("No IHP timing-check outputs found for functional simulation")
+    if strip_specify:
+        functional = re.sub(r"(?ms)^\s*specify\b.*?^\s*endspecify\b", "", functional)
     path = output_dir / "functional_cells.v"
     (ROOT / output_dir).mkdir(parents=True, exist_ok=True)
     (ROOT / path).write_text(functional)
