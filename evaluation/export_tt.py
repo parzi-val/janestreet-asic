@@ -99,7 +99,7 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
         for filename in ("librelane_plugin_resident.py", "resident_buffers.tcl"):
             sram_files[filename] = (ROOT / "evaluation/resident_buffers" / filename).read_bytes()
         # Leave room for routing parasitics and the CTS branch buffers.
-        config.update(CTS_SINK_CLUSTERING_SIZE=4, MAX_FANOUT_CONSTRAINT=7,
+        config.update(CTS_SINK_CLUSTERING_SIZE=7, MAX_FANOUT_CONSTRAINT=7,
                       RUN_POST_GRT_DESIGN_REPAIR=True, GRT_DESIGN_REPAIR_MAX_CAP_PCT=30,
                       DESIGN_REPAIR_MAX_CAP_PCT=35)
     top = f"{WRAPPER.stem}_{candidate.replace('-', '_')}"
