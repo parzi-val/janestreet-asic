@@ -65,7 +65,7 @@ def main():
         if ("SPI STREAM PASS mode=0 half_ps=66664 pad_ps=5000 bytes=32" not in log or
                 (name == "fifo" and "beats=132" not in log)):
             raise RuntimeError(f"Missing stream result for {name}")
-        results[name] = bench.switching(vcd)
+        results[name] = bench.switching(vcd, split_clock=True)
         setup = [write(a, value) for a, value in writes]
         if name == "fifo":
             setup.extend(write(6, byte, 8) for byte in tx[:4])
