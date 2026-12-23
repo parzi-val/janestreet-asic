@@ -23,7 +23,7 @@ The Tiny Tapeout support tool accepted all three 8×4 configurations and their t
 
 ## Current lead
 
-[Resident Lookahead](experiments/resident-pin-rules/README.md) has two programmable lanes sharing one SRAM. A lane can stream arbitrary data through FIFOs or use a programmable table to answer SPI commands and calculate a running CRC. The [60 MHz layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) passed all ten Tiny Tapeout prechecks. Functional routed tests passed 266 continuous bytes at 7.5 MHz without host service. The buffered layout cleared all reported fanout, capacitance and slew violations at three corners. Physical board measurements are pending. See the [single-board demo](experiments/resident-pin-rules/board/README.md).
+[Resident Lookahead](experiments/resident-pin-rules/README.md) has two programmable lanes sharing one SRAM. A lane can stream arbitrary data through FIFOs or use a programmable table to answer SPI commands and calculate a running CRC. The [60 MHz layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten Tiny Tapeout prechecks. Functional routed tests passed 266 continuous bytes at 7.5 MHz without host service. The buffered layout cleared all reported fanout, capacitance and slew violations at three corners. Physical board measurements are pending. See the [single-board demo](experiments/resident-pin-rules/board/README.md).
 
 ## Reactive candidate
 

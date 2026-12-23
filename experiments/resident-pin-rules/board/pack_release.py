@@ -13,21 +13,21 @@ from tempfile import TemporaryDirectory
 
 BOARD = Path(__file__).resolve().parent
 TOP = "tt_um_js_protocol_emulator_resident_pin_rules"
-LAYOUT_COMMIT = "1477f271872f6a0fa4349aa1d1ccd99600d198f7"
-RUN = "https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490"
+LAYOUT_COMMIT = "d3fda0b111ee63836764143c7fa8600b219d2308"
+RUN = "https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341"
 PDK = "89d42ee6d2fd9b50b86a1aada6fee6673c3e6008"
 DIGESTS = {
-    f"{TOP}.gds": "ac853f22f29793eb1d0a4b47f7f20a951c6c8cde571ceaf55849df82148af898",
-    f"{TOP}.lef": "6c24bd31cfce6379fc723b960975da6ae4a5662d59411c68ff4aae58a5b26c33",
-    f"{TOP}.v": "2050914601a3b49f47d2a6b910d3881a46395801b11309ae7003b93cd5058ef1",
+    f"{TOP}.gds": "6f26f3bd9740bcca6a54a4cd056f85df2bc9a8532c82c49d2d4aef705589ec2e",
+    f"{TOP}.lef": "ba8e49b36ebddfa4d9bacad2891b29e929661f6abc3b983a6cf78d3f1d8ac15f",
+    f"{TOP}.v": "2f55bf10c7f42866472d15fe7ba1e87591264660c3e75a94f02e27f16bae9508",
 }
 
 
 REPORTS = {
-    "metrics.json": "ef937334fafb56f2c818877336da9186050418ea73336e3986a9a29104d1ee6e",
-    "openroad-irdropreport.log": "e0f62a92f7512e1825a87782650226edd3a2d79a61e7aa7a6b51cadb6a502122",
+    "metrics.json": "6ed3c5578d41b9c8526bafb0c44378fba59c35ee67361091666cd50aa8a3d2b9",
+    "openroad-irdropreport.log": "07852339549b147875bfcbdcca1bea4f0e7592fa816ba253dbea002d41a54483",
     "results.md": "9e7d59447bbdb965b8dc26916347996f52aba83101cf9e5e3ce46065c4cda20a",
-    "routed-replay.log": "d99499df372e01133fc61a9931ae654d28b5c11ec44ca8033c4a4cf6692d0ef2",
+    "routed-replay.log": "4ed5ff782bfa4247caff5c625a46762028b77f496b555b888cebd8ec6b518007",
 }
 
 
