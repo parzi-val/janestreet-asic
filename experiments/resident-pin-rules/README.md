@@ -4,6 +4,41 @@ Two programmable lanes observe synchronized GPIO edges and timer expiry. Each la
 
 An edge takes priority when it coincides with a timer expiry. A lane with an outstanding miss counts any subsequent event as dropped, including events on the retirement clock. The lane resumes with the returned state. Program each reachable SRAM miss before starting. The SRAM data and resident rule payloads survive logic reset only when the chip remains powered. Reset clears rule valid bits and releases both outputs.
 
+## Autonomous response tables
+
+The [response-table layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) at `ce088eb` passed all ten Tiny Tapeout prechecks and all eight routed table tests, including simultaneous lookups. Its timing and occupied cell area compare as follows. Each layout fits the same 8×4 tile allocation with one SRAM.
+
+| Layout | Cells + SRAM | Setup slack | Hold slack | Fanout / capacitance / slew violations |
+|---|---:|---:|---:|---:|
+| [Byte frames](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708) | 0.164568 mm² | +6.120 ns | +0.119 ns | 85 / 3 / 3 |
+| [Four-beat FIFO](https://github.com/parzi-val/janestreet-asic/actions/runs/51294723529) | 0.164764 mm² | +6.085 ns | +0.113 ns | 85 / 6 / 9 |
+| FIFO and response tables | 0.174600 mm² | +5.877 ns | +0.108 ns | 88 / 6 / 0 |
+
+The table layout adds 5.97% occupied cell area over FIFO. LVS matched and final routing and antenna error counts were zero. Both rails were connected in the final IR report after stripe extension. The six over-limit capacitances at the fast corner are SRAM output pins. The [release branch](https://github.com/parzi-val/janestreet-asic/tree/release/resident-lookahead/experiments/resident-pin-rules/board) includes the RP2350B CRC demo and replay instructions. Board timing remains unmeasured.
+
+Resident can answer byte commands with a host-loaded 256-byte table or compute a running CRC. Both lanes can do this simultaneously using the existing 256 × 16 single-port SRAM. The first reply in each chip-select interval is a seed. Each subsequent byte returns the result of the preceding command. The SPI host can keep clocking with the programming link idle.
+
+After the seventh input bit, each lane requests the pair of possible responses from its 128-word SRAM bank. The last bit selects the low or high byte. At 7.5 MHz with a 60 MHz core there are eight core clocks between captures. The arbiter can give the other lane a turn during this interval. Deasserting CS abandons a partial command and restores the seed.
+
+| Mode | Reply calculation after a byte | Example |
+|---|---|---|
+| Response | `next = table[input]` | Return a programmable value for each command |
+| Feedback | `next = table[input ^ previous]` | Running CRC-8 with polynomial 0x07 and seed zero |
+
+Configure bit 12 of register 5 to enable lookup, bit 13 for feedback and bits 23–16 for the seed. Use enabled, MSB-first, unframed serial operation. A lookup lane reserves its half of the action SRAM and bypasses the RX and TX queues. All reachable pin events on that lane need resident rules. An unmatched event increments the dropped counter. A missing response pair at the eighth capture sets the TX underrun flag and selects 0xff. STOP clears the flag. Use the FIFO path for arbitrary full-duplex host data.
+
+With both lanes stopped, load the generated register writes, then write 1 to register 0 or 0x10 to start lane 0 or 1. Each new program replaces the selected lane’s previous SRAM content. Lane 0 uses SCK, MISO, MOSI and active-low CS on GPIO 0 through 3. Lane 1 uses GPIO 4 through 7 in the same order.
+
+```sh
+python3 experiments/resident-pin-rules/lookahead_program.py --crc8 --mode 0
+python3 experiments/resident-pin-rules/lookahead_program.py --table responses.bin --seed 0x96 --lane 1
+python3 experiments/resident-pin-rules/run.py --native --fifo-exchange --lookahead
+```
+
+The binary table contains one byte per index from 0 to 255. Send the ASCII bytes of `123456789` followed by one dummy byte with CS held low. With the CRC program the tenth reply is 0xf4. The dummy byte also updates the running CRC. Release CS to reset the accumulator.
+
+The portable and IHP SRAM models passed 266 continuous bytes at 7.5 MHz in all four SPI modes with 5 ns added each way. Each test exercises all 256 command values, sixteen arrival phases including short frames, and sixteen seven-bit aborts. A second lane either makes an ordinary SRAM request on every seventh capture or runs an independent CRC lookup at the same time. The CRC checker uses a bit-serial reference. The longest frame takes about 284 µs. Each trial checks both lanes’ counters and fault flags.
+
 ## Host programming
 
 Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00` and lane 1 uses `0x10`.
@@ -15,7 +50,7 @@ Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00`
 | 2 | While stopped, configure input pin in bits 2–0, output pin within the lane in bits 4–3, initial state in bits 9–5, open-drain rule output in bit 10, paired inputs in bit 11, and the secondary pin in bits 14–12. |
 | 3 | While stopped, set the initial timer in bits 7–0 and the prescaler in bits 23–8. A tick takes prescaler + 1 core clocks. An initial timer of zero disarms it. |
 | 4 | Read 16-bit saturated retired and dropped counts in the lower and upper halves. |
-| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, bit 10 enables framed receive, and bit 11 enables framed transmit. Select one framing mode per lane. |
+| 5 | While stopped, configure serial actions. Bit 0 enables them, bits 3–1 select the data input, bits 6–4 select the qualifier pin, bit 7 sets its active level, bit 8 enables transmit preload on selection, bit 9 selects LSB-first, bit 10 enables framed receive, and bit 11 enables framed transmit. Select one framing mode per lane. Bit 12 enables the unframed response table, bit 13 enables feedback, and bits 23–16 hold the seed. |
 | 6 | Write one TX byte. Read TX and RX counts in bits 2–0 and 5–3, followed by TX overflow, TX underrun, and RX overflow in bits 6–8. |
 | 7 | Read and pop one received byte. An empty read returns zero. |
 | 8–15 | While stopped, write a resident rule. The lowest matching row wins. |
@@ -93,6 +128,36 @@ The 8×4 byte-frame layout at `1d7e10a` passed all ten Tiny Tapeout prechecks at
 
 The packaged netlist passed the 7.5 MHz byte-frame and 4.29 MHz full-width streams in all four SPI modes, the concurrent demos, byte-frame UART echo, 1-Wire and the 20 Mb/s pulse benchmark in zero-delay simulation. Its SHA-256 is `981b3d0be008433f63dd77d0280f3e03a2916ea4595351bb3355a6b962505f3e`.
 
+The [RP2350 board guide](board/README.md) includes the FIFO benchmark, exact release provenance and the SPI and concurrent I²C/UART fixtures. The routed board-host model passed continuous SPI at 5 MHz and failed at 7.5 MHz. Physical board measurements are pending.
+
+### Four-beat FIFO exchange experiment
+
+At 7.5 MHz a peer supplies one byte every 1.067 µs. Servicing two individually addressed byte frames needs ten request toggles. The new operation returns RX data during the TX write and encodes the lane directly in the opcode. A readiness check and two data nibbles complete the four-beat transfer. The first four TX bytes are preloaded and the last four RX bytes still use ordinary byte reads.
+
+| Mode 0, 32 bytes each way | Separate byte frames | Combined exchange |
+|---|---:|---:|
+| Host beats during the stream | 300 | 132 |
+| Longest paired service at 5 MHz | 1.525 µs | 0.625 µs |
+| 7.5 MHz with modeled RP2350 host | MISO mismatch | Pass, 0.625 µs longest pair |
+| Mapped logic + one SRAM | 0.121283 mm² | 0.121905 mm² |
+
+These are deterministic functional simulations with the updated host model. It counts synchronized SCK edges, waits for the previous byte interrupt to clear and times service from the eighth falling edge to the final reply sample. The earlier 1.49 µs estimate used a testbench byte counter and a different timing origin. The paired tests use 5 ns delay on each pin path, a 60 MHz chip, a nominal 120 MHz host and a continuous mode-0 peer. All 32 bytes in each direction, 512 clock edges, empty queues and clear FIFO fault flags must agree. The pair timing excludes four drain-only reads. At 7.5 MHz the longest service including the drains was 0.776 µs.
+
+A second 7.5 MHz trial offset the host clock by 4.1 ns and inserted three RP2350 clock cycles before each host beat. The longest pair took 0.729 µs, and the longest service including drains took 0.913 µs. The injected stalls exercise one contention scenario. Actual DMA delays and board signal timing still need measurement.
+
+Both RTL memory models and the zero-delay IHP mapped netlist reproduced the 5 and 7.5 MHz comparison. Using the old commands on the exchange-capable chip reproduced the 7.5 MHz failure. Both lanes passed empty-RX, full-TX, interrupted and completed exchange checks. The first mapped build exposed an unknown counter bit after synchronous reset. Directly resetting the host nibble counter from the synchronized reset signal cleared it.
+
+Yosys 0.72 and ABC used the same typical CMOS5L libraries, 16.667 ns target and direct counter reset on each side of the area comparison. The exchange added 622 µm² of standard cells, about 0.51% including the 28,127 µm² SRAM. The [FIFO-only layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51294723529) at `cd6b9bb` passed all ten prechecks and the routed pin suite. Its 60 MHz worst setup and hold slack were +6.085 ns and +0.113 ns. Routed standard cells and SRAM total 0.164764 mm². LVS matched. Final routing and antenna error counts were zero and the final power analysis reported both rails connected. The worst corner counts were 85 fanout, six capacitance and nine slew violations. The modeled host reproduced both 7.5 MHz refill timings after routing. Physical measurements are pending.
+
+Run the exchange suite or stage the experiment for hardening from the repository root.
+
+```sh
+python3 experiments/resident-pin-rules/run.py --native --fifo-exchange
+python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange
+```
+
+For a synthesized build, add `--netlist PATH --cell-models DIR` to the first command. To compare both service methods on one mapped chip, run `board/replay_board.py NETLIST CELL_MODELS OUTPUT --top tt_um_js_protocol_emulator` with and without `--exchange` using separate output directories. The baseline records a 7.5 MHz MISO mismatch as a diagnostic. Exchange mode requires both rates to pass. [Host protocol](../../shared/host.md#optional-resident-fifo-exchange) · [Board setup](board/README.md)
+
 ## UART, I²C, and 1-Wire demos
 
 Load a register program while the relevant lanes are stopped. The examples expect a 60 MHz core clock.
@@ -156,6 +221,25 @@ python3 experiments/resident-pin-rules/run.py \
 For replay, `--cell-models` can point directly to the standard-cell Verilog directory. Use `--native` when the HDL tools are on PATH.
 
 The runner uses the two pinned SRAM functional models from protocol CI, and writes logs, mapped netlists and waveform traces under `build/resident-pin-rules/`.
+
+## Same-wire SPI comparison
+
+Use the response-table [routed netlist](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589), its standard-cell models and Icarus Verilog. Both modes run on the same chip. The 32 commands are distinct, so the table can reproduce the FIFO reply sequence with a seed and one entry per preceding command. Only FIFO mode also delivers the received bytes to the host.
+
+```sh
+python3 experiments/resident-pin-rules/compare_spi.py \
+  /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
+  /path/to/pdk-cells build/spi-comparison
+```
+
+| Mode 0 at 7.5 MHz | Setup beats | Live service beats | Cell output changes | SRAM output bit changes |
+|---|---:|---:|---:|---:|
+| Four-beat exchange | 64 | 132 | 971,456 | 0 |
+| Autonomous table | 1,540 | 0 | 946,837 | 216 |
+
+Each beat is one request/acknowledgment on the programming link. Setup includes the four initial FIFO bytes or the full table load. The common start, status and stop operations are excluded. At these frame widths a continuous N-byte FIFO stream for N ≥ 4 needs 64 + 4(N − 4) + 20 beats including setup and the four final reads. The two paths tie at 368 bytes. This is a host traffic calculation. It assumes a fixed table and does not establish a measured throughput or energy crossover.
+
+The test checks 512 SPI edges, every reply byte and FIFO status with 5 ns added in each direction. Switching is measured from chip selection to 2 µs after the five-cycle deselect check, including the final FIFO drain. Counts are known-to-known bit changes on distinct functional gate outputs and include clock buffers. The table cuts cell output changes by 2.53% in this window. Configuration, internal SRAM activity, wire capacitance, glitches and RP2350 energy are outside the measurement.
 
 ## Earlier SPI-only builds
 

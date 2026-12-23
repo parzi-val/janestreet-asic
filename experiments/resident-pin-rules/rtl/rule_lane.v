@@ -10,8 +10,9 @@ module rule_lane #(
     output reg  [31:0] host_rdata,
     input  wire [7:0]  gpio_in,
     output wire [7:0]  gpio_out, gpio_oe,
-    output reg         running, cold_pending,
-    output reg  [6:0]  cold_key,
+    output reg         running,
+    output wire        cold_pending,
+    output wire [6:0]  cold_key,
     input  wire        cold_done,
     input  wire [15:0] cold_action
 );
@@ -26,6 +27,15 @@ module rule_lane #(
     reg [15:0] prescaler, prescale_count;
     reg [1:0] drive;
     reg previous, secondary_previous, cold_sample;
+    reg rule_pending;
+    reg [6:0] rule_key;
+    wire lookup_mode, lookup_pending;
+    wire [6:0] lookup_key;
+
+    // Response lookup owns the lane's half of the action table. Resident
+    // rules keep dispatching even while the serial unit awaits the SRAM.
+    assign cold_pending = lookup_mode ? lookup_pending : rule_pending;
+    assign cold_key = lookup_mode ? lookup_key : rule_key;
     reg [15:0] retired, dropped;
 
     wire pin_level = gpio_in[input_pin];
@@ -70,18 +80,22 @@ module rule_lane #(
     end
 
     wire event_seen = (event_code != 0 || secondary_edge) && (!serial_enabled || serial_selected);
-    wire commit = cold_pending ? cold_done : event_seen && resident_hit;
-    wire [15:0] action = cold_pending ? cold_action : resident_action;
-    wire serial_action = !cold_pending && resident_serial;
+    wire commit = rule_pending ? cold_done : event_seen && resident_hit;
+    wire [15:0] action = rule_pending ? cold_action : resident_action;
+    wire serial_action = !rule_pending && resident_serial;
     // Sample at event dispatch so SRAM arbitration cannot change the branch decision.
-    wire sampled_secondary = cold_pending ? cold_sample : secondary_level;
+    wire sampled_secondary = rule_pending ? cold_sample : secondary_level;
     wire take_other_state = paired && action[14] && sampled_secondary != action[13];
     rule_serial serial (
         .clk(clk), .rst_n(rst_n), .running(running), .stop(stop),
         .write_config(host_wr && host_addr == 5 && !running),
-        .write_tx(host_wr && host_addr == 6), .read_rx(host_rd && host_addr == 7),
+        // A simultaneous read/write of RX is the combined FIFO exchange.
+        .write_tx(host_wr && (host_addr == 6 || (host_rd && host_addr == 7))),
+        .read_rx(host_rd && host_addr == 7),
         .host_wdata(host_wdata), .gpio_in(gpio_in),
         .operation(commit && serial_action ? action[6:5] : 2'b0),
+        .lookup_mode(lookup_mode), .lookup_pending(lookup_pending), .lookup_key(lookup_key),
+        .lookup_done(cold_done), .lookup_data(cold_action),
         .timeout(timeout), .framed_rx(framed_rx), .framed_tx(framed_tx),
         .enabled(serial_enabled), .selected(serial_selected), .tx_bit(serial_bit),
         .config_data(serial_config), .fifo_status(fifo_status), .rx_data(serial_rx)
@@ -122,8 +136,8 @@ module rule_lane #(
             secondary_previous <= 0;
             cold_sample <= 0;
             running <= 0;
-            cold_pending <= 0;
-            cold_key <= 0;
+            rule_pending <= 0;
+            rule_key <= 0;
             state <= 0;
             drive <= 2'd1;
             timer <= 0;
@@ -143,7 +157,7 @@ module rule_lane #(
 
             if (stop) begin
                 running <= 0;
-                cold_pending <= 0;
+                rule_pending <= 0;
                 drive <= 2'd1;
             end else if (start) begin
                 running <= 1;
@@ -159,11 +173,11 @@ module rule_lane #(
                 end else begin
                     prescale_count <= prescale_count - 1'b1;
                 end
-                if (cold_pending && event_seen && dropped != 16'hffff)
+                if (event_seen && (rule_pending || (lookup_mode && !resident_hit)) && dropped != 16'hffff)
                     dropped <= dropped + 1'b1;
 
                 if (commit) begin
-                    cold_pending <= 0;
+                    rule_pending <= 0;
                     state <= take_other_state ? action[12:8] : action[4:0];
                     if (!serial_action && action[6:5] != 0)
                         drive <= open_drain && action[6:5] == 2'd3 ? 2'd1 : action[6:5];
@@ -171,9 +185,9 @@ module rule_lane #(
                         timer <= action[14:7];
                     if (retired != 16'hffff)
                         retired <= retired + 1'b1;
-                end else if (!cold_pending && event_seen) begin
-                    cold_pending <= 1;
-                    cold_key <= key;
+                end else if (!rule_pending && !lookup_mode && event_seen) begin
+                    rule_pending <= 1;
+                    rule_key <= key;
                     cold_sample <= secondary_level;
                 end
             end

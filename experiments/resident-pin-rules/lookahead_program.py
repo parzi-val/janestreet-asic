@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Compile a 256-byte response or running CRC table for a Resident SPI lane."""
+
+import argparse
+from pathlib import Path
+
+from spi_program import host_writes as spi_writes
+
+
+def crc8_table(polynomial=0x07):
+    """MSB-first CRC-8 update for each possible state XOR input byte."""
+    if not 0 < polynomial <= 255:
+        raise ValueError("polynomial must fit a nonzero byte")
+    table = bytearray()
+    for value in range(256):
+        for _ in range(8):
+            value = ((value << 1) ^ (polynomial if value & 0x80 else 0)) & 255
+        table.append(value)
+    return bytes(table)
+
+
+def host_writes(mode, table, seed=0, feedback=False, lane=0):
+    """Configure a stopped lane. The caller issues START after loading both lanes."""
+    if lane not in (0, 1) or mode not in range(4):
+        raise ValueError("expected SPI mode 0–3 and lane 0 or 1")
+    if len(table) != 256 or not 0 <= seed <= 255:
+        raise ValueError("supply exactly 256 response bytes and a one-byte seed")
+    table = bytes(table)
+    base = lane << 4
+    writes = [(0x20, lane << 7)]
+    for index in range(0, 256, 2):
+        writes.append((0x21, table[index] | table[index + 1] << 8))
+    for address, value in spi_writes(mode):
+        if address == 2:
+            value |= lane << 2  # SCK 0 or 4, MISO 1 or 5.
+        if address == 5:
+            value |= (lane << 3) | (lane << 6)  # MOSI 2 or 6, CS 3 or 7.
+            value |= (seed << 16) | (int(feedback) << 13) | (1 << 12)
+        writes.append((base + address, value))
+    # Do not leave old rules or timer events enabled when reprogramming.
+    writes.extend((base + address, 0) for address in (3, 10, 11, 12, 13, 14, 15))
+    return writes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=range(4), default=0, type=int)
+    parser.add_argument("--lane", choices=(0, 1), default=0, type=int)
+    parser.add_argument("--seed", default=0, type=lambda value: int(value, 0))
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--table", type=Path, help="binary file of exactly 256 bytes")
+    source.add_argument("--crc8", action="store_true", help="running CRC-8, polynomial 0x07")
+    parser.add_argument("--feedback", action="store_true", help="XOR previous response into the table key")
+    args = parser.parse_args()
+    try:
+        table = crc8_table() if args.crc8 else args.table.read_bytes()
+        writes = host_writes(args.mode, table, args.seed, args.crc8 or args.feedback, args.lane)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    for address, value in writes:
+        print(f"{address:02x} {value:08x}")
+
+
+if __name__ == "__main__":
+    main()
