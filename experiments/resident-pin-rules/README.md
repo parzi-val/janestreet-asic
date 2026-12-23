@@ -4,6 +4,16 @@ Two programmable lanes observe synchronized GPIO edges and timer expiry. Each la
 
 An edge takes priority when it coincides with a timer expiry. A lane with an outstanding miss counts any subsequent event as dropped, including events on the retirement clock. The lane resumes with the returned state. Program each reachable SRAM miss before starting. The SRAM data and resident rule payloads survive logic reset only when the chip remains powered. Reset clears rule valid bits and releases both outputs.
 
+## Buffered layout at 60 MHz
+
+The [buffered layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) at `1477f27` passed all ten prechecks, the routed pin suite and the assembled RP2350 CRC replay. Standard cells and SRAM occupy 0.181473 mm², up 3.94% from the original response-table layout. Worst setup and hold slack are +6.132 ns and +0.106 ns. All three corners report zero fanout, capacitance and slew violations. Routing, antenna and LVS checks are clean and both power rails are connected.
+
+The [first repair](https://github.com/parzi-val/janestreet-asic/actions/runs/51345478743) reduced the clock cluster size and enabled post-routing repair. One clock root still drove 16 loads, two SRAM outputs exceeded capacitance limits and two inputs exceeded slew limits. The second build splits the clock into four balanced branches and buffers SRAM data pins near the macro. The placement script checks the expected 16 loads and stops if a new clock tree requires regrouping.
+
+Use the manual **Resident electrical repair** workflow or add `--repair` to the Resident SRAM export with `--byte-frames --fifo-exchange`. The original layout remains reproducible without this flag. See the [board guide](board/README.md) for the pinned package and test commands.
+
+The matched 32-byte switching test below was also repeated on the buffered netlist. FIFO produced 2,106,174 cell output transitions and table mode 2,083,261. Both exceed twice the original counts with the denser clock tree. These counts include clock buffers and omit capacitive weighting. Power needs a separate assessment before choosing the final layout.
+
 ## Autonomous response tables
 
 The [response-table layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) at `ce088eb` passed all ten Tiny Tapeout prechecks and all eight routed table tests, including simultaneous lookups. Its timing and occupied cell area compare as follows. Each layout fits the same 8×4 tile allocation with one SRAM.

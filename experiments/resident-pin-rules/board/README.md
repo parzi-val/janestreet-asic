@@ -1,11 +1,11 @@
 # Resident response tables and board demos
 
-The [60 MHz, 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) at `ce088eb48a60f94376c9495d04169bbcf1d88ebd` supports both autonomous response tables and four-beat FIFO exchange. It passed all ten Tiny Tapeout prechecks. A fresh export from the layout commit matched the archived RTL, configuration, metadata and project docs byte for byte. Inside the extracted package run `shasum -a 256 -c SHA256SUMS` to verify the files.
+The [60 MHz, 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) at `1477f271872f6a0fa4349aa1d1ccd99600d198f7` supports both autonomous response tables and four-beat FIFO exchange. It passed all ten Tiny Tapeout prechecks. A fresh export from the layout commit matched the archived RTL, configuration, metadata and project docs byte for byte. Inside the extracted package run `shasum -a 256 -c SHA256SUMS` to verify the files.
 
 | Check | Result |
 |---|---|
-| Extracted layout at 60 MHz | Worst setup slack +5.877 ns and hold +0.108 ns across three timing corners. LVS matched. Final routing and antenna checks reported zero errors. |
-| Electrical limits | 88 fanout violations, six capacitance violations and zero slew violations at the worst count for each. In the fast corner 87 over-limit drivers are clock buffers. All six capacitance violations are SRAM outputs. |
+| Extracted layout at 60 MHz | Worst setup slack +6.132 ns and hold +0.106 ns across three timing corners. LVS matched. Final routing and antenna checks reported zero errors. |
+| Electrical limits | Zero fanout, capacitance and slew violations at all three reported corners. Four clock buffers split the original root. Local data buffers isolate the SRAM pins. |
 | SRAM power | Initial grid generation flagged disconnected shapes. The next step replaced stripes over the SRAM. The final IR-drop report confirms all VPWR and VGND shapes connected. The aggregate metrics retain the initial grid count. |
 | Autonomous SPI | 266 bytes in one transfer at 7.5 MHz in modes 0–3 with 5 ns delay each way. The second lane accessed SRAM or calculated a running CRC simultaneously. |
 | RP2350 controller replay | The assembled mode-0 controller produced 4,256 edges. All 266 CRC replies matched in functional routed simulation. |
@@ -98,14 +98,14 @@ For continuous throughput, capture CS, SCK, request and ACK together. Verify tha
 
 ## Reproduce the simulation and archive
 
-Use Icarus Verilog on PATH. From a checkout of the release branch, download the four named artifacts of run 51295827589 into separate directories under `build/artifacts`. Supply the standard-cell Verilog directory from the IHP PDK revision in the submission and MicroPython v1.24.1's `ports/rp2/modules/rp2.py`. The replay script checks the assembler hash. For the exact archived project docs, export the source from the pinned layout commit in its own checkout.
+Use Icarus Verilog on PATH. From a checkout of main, download the four named artifacts of run 51355204490 into separate directories under `build/artifacts`. Supply the standard-cell Verilog directory from the IHP PDK revision in the submission and MicroPython v1.24.1's `ports/rp2/modules/rp2.py`. The replay script checks the assembler hash. For the exact archived project docs, export the source from the pinned layout commit in its own checkout.
 
 ```sh
-# In the layout checkout at ce088eb
-python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange \
+# In the layout checkout at 1477f27
+python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange --repair \
   --author parzi-val --output build/fresh-stage
 
-# In the release checkout
+# In the main checkout
 exp=experiments/resident-pin-rules
 artifacts=build/artifacts
 net=$artifacts/tt_submission/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v
