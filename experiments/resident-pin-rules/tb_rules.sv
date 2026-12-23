@@ -630,12 +630,15 @@ module tb_rules;
     task automatic spi_continuous(input integer mode, input integer half_ps, input bit short_host);
         localparam integer BYTES = 32;
         integer clocked_bytes, step, pair_beats;
+        bit table_stream, measure_spi;
         time byte_time [0:31];
         time longest_pair;
         reg [17:0] board_words [0:299]; // 32 five-beat reads and 28 five-beat writes.
         string board_path;
         reg [7:0] tx_byte, rx_byte, next_rx_byte;
         time service_start, longest_service;
+        table_stream = $test$plusargs("table_stream");
+        measure_spi = $test$plusargs("measure_spi");
         clocked_bytes = 0;
         longest_service = 0;
         longest_pair = 0;
@@ -650,13 +653,15 @@ module tb_rules;
         gpio[0] = mode[1];
         gpio[3] = 1;
         load_spi_rules();
+        if (table_stream && (mode != 0 || model_board_host || short_host))
+            $fatal(1, "Table stream requires mode 0 with no host");
         if (short_host && !model_board_host) begin
             abort_byte_write();
             byte_transfer(1, 8'h13, 8'hc9);
             expect_reg(8'h13, 32'h000000c9);
             byte_transfer(0, 8'h13, 8'hc9);
         end
-        for (integer index = 0; index < 4; index++) begin
+        for (integer index = 0; !table_stream && index < 4; index++) begin
             if (model_board_host)
                 byte_transfer(1, 8'h06, stream_tx(index));
             else
@@ -670,6 +675,7 @@ module tb_rules;
             begin
                 @(posedge clk);
                 #50;
+                if (measure_spi) measure = 1;
                 rx_byte = stream_rx(0);
                 gpio[2] = rx_byte[7];
                 gpio[3] = 0;
@@ -685,10 +691,17 @@ module tb_rules;
                     clocked_bytes++;
                 end
                 deselect_spi();
+                if (measure_spi) begin
+                    // Equal windows. Include the final RX pop and exclude status reads.
+                    #2000000;
+                    if (model_board_host && step != 28 * pair_beats + 20)
+                        $fatal(1, "Host missed measurement deadline");
+                    measure = 0;
+                end
             end
             begin
                 step = 0;
-                for (integer index = 0; index < BYTES; index++) begin
+                for (integer index = 0; !table_stream && index < BYTES; index++) begin
                     if (!model_board_host) wait (clocked_bytes > index);
                     service_start = $time;
                     if (model_board_host) begin
