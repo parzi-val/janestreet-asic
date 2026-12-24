@@ -1,6 +1,6 @@
 # Reactive protocol emulator
 
-Reactive was the previous lead. It remains the reference for adaptive reception, driver fault injection and the RC-5 holdout. [Resident Lookahead](../lead/README.md) is the current lead. [Compare candidates](../README.md#all-candidates).
+Reactive was the previous lead. It remains the reference for adaptive reception, driver fault injection and the RC-5 holdout. [Resident Lookahead](../../lead/README.md) is the current lead. [Compare candidates](../../README.md#all-candidates).
 
 This candidate pairs the verified timer and shifter with a separately programmable reaction engine. The shifter keeps steady transfers running. The reaction engine timestamps synchronized pin transitions, runs short programs against the clock, and schedules a GPIO action for an absolute deadline. Each engine has its own program store and can own a disjoint group of output pins. Either engine can observe all eight inputs.
 
@@ -26,7 +26,7 @@ An independent implementer chose [Philips RC-5](holdout/README.md) after the ins
 Use the shared Tiny Tapeout nibble handshake. Write an ownership mask at `0x20` with both engines stopped, then use the selected engine's host registers. For either example, the mask is `0x40` for GPIO 6. In the adaptive receiver the pin is used as input. Assemble a program at the board clock frequency, write zero to `0x42`, write each 16-bit instruction through `0x43` while stopped, and write 1 to `0x40` to start.
 
 ```sh
-python3 reactive/tools/assemble.py reactive/examples/onewire_sensor.asm -o build/onewire.hex
+python3 experiments/reactive/tools/assemble.py experiments/reactive/examples/onewire_sensor.asm -o build/onewire.hex
 ```
 
 | Address | Operation |
@@ -74,7 +74,7 @@ The reaction engine has eight 16-bit registers, sixteen 16-bit scratch words, an
 
 ## Reproduce
 
-From the workspace root, run `python3 reactive/tests/verify.py` and `bash reactive/tests/arduino.sh` using the HDL Docker environment described in the root README. The serial peer tests the supported rate endpoints, rate changes, bad checksum, sequence gap across wrap, duplicate, silence, and malformed training. The 1-Wire peer also exercises continued replies with a saturated report FIFO and a four-byte SPI transfer during a presence pulse. The runner exercises all nine shared shifter cases on the same combined top. Test code drives the protocol pads and uploads the programs through the host pins. Use `verify.py --netlist PATH` for a zero-delay IHP netlist from the physical flow.
+From the workspace root, run `python3 experiments/reactive/tests/verify.py` and `bash experiments/reactive/tests/arduino.sh` using the HDL Docker environment described in the root README. The serial peer tests the supported rate endpoints, rate changes, bad checksum, sequence gap across wrap, duplicate, silence, and malformed training. The 1-Wire peer also exercises continued replies with a saturated report FIFO and a four-byte SPI transfer during a presence pulse. The runner exercises all nine shared shifter cases on the same combined top. Test code drives the protocol pads and uploads the programs through the host pins. Use `verify.py --netlist PATH` for a zero-delay IHP netlist from the physical flow.
 
 ## IHP SRAM implementation
 
@@ -82,25 +82,25 @@ The two implementations share the same instruction set, fetch and execute schedu
 
 ```sh
 python3 evaluation/export_tt.py reactive --sram --output build/reactive-tapeout
-python3 reactive/tests/verify.py --sram
-bash reactive/tests/arduino.sh --sram
-python3 reactive/holdout/run.py --sram
+python3 experiments/reactive/tests/verify.py --sram
+bash experiments/reactive/tests/arduino.sh --sram
+python3 experiments/reactive/holdout/run.py --sram
 ```
 
 The SRAM tests use the IHP functional models under `build/physical-pdk/ihp-sg13cmos5l/libs.ref`. The exporter stages the macro placement, black box, and power-stripe plugin from a pinned Tiny Tapeout example. For local hardening, attach the Tiny Tapeout support tools as `tt/`, run `python tt/tt_tool.py --pdk ihp-sg13cmos5l --create-user-config`, and launch LibreLane from the staged project root with that directory on `PYTHONPATH` so it discovers the plugin. [Tiny Tapeout CMOS5L SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/tree/15ac9bc8560384d1ca7b24e5df0b7b82357d98db)
 
 ## Shared coverage results
 
-The portable and IHP SRAM-backed simulations passed all 12 coverage rows. They passed UART TX/RX, SPI controller modes 0–3, I²C controller read, stretch and NACK, adaptive serial, and the 1-Wire wire and stock-driver cases. They also passed concurrent 1-Wire and SPI, DallasTemperature retries, the stock-driver I²C target during SPI, RC-5, and low-speed USB IN-to-NAK. The shared shifter firmware added 32-byte SPI target streaming at 2 MHz in all four modes, with a 60 MHz core clock and modeled pin delays. [Coverage matrix](../evaluation/README.md#recorded-results)
+The portable and IHP SRAM-backed simulations passed all 12 coverage rows. They passed UART TX/RX, SPI controller modes 0–3, I²C controller read, stretch and NACK, adaptive serial, and the 1-Wire wire and stock-driver cases. They also passed concurrent 1-Wire and SPI, DallasTemperature retries, the stock-driver I²C target during SPI, RC-5, and low-speed USB IN-to-NAK. The shared shifter firmware added 32-byte SPI target streaming at 2 MHz in all four modes, with a 60 MHz core clock and modeled pin delays. [Coverage matrix](../../evaluation/README.md#recorded-results)
 
 ## Physical verification
 
 The 8×4 IHP SG13CMOS5L SRAM layout routed at 60 MHz in LibreLane 3.1.0rc1. Extracted timing across three process corners gave +1.125 ns worst setup slack and +0.083 ns worst hold slack. OpenROAD reported zero final routing violations and zero antenna-violating nets. The routed layout uses 0.215 mm² of standard cells and 0.028 mm² of SRAM. The KLayout GDS SHA-256 is `96be54b05cb1a3cb9c5dbf9b7bbccef49ad72bc4792d340c72219fe281b8a15a`.
 
-Netgen matched the extracted top-level circuit to the schematic with the SRAM represented as a foundry macro. OpenROAD's post-clock-tree power checker flagged nine VPWR shapes and Magic extraction reported 22 obstruction overlaps at the SRAM. A KLayout geometry inspection found zero drawing-metal overlap in every flagged rectangle in the foundry macro GDS. The exported GDS passed all ten Tiny Tapeout prechecks locally. The IHP SG13CMOS5L rule deck reported zero violations. The [original shifter verification report](../docs/shifter-signoff.md) covers the prechecked alternative.
+Netgen matched the extracted top-level circuit to the schematic with the SRAM represented as a foundry macro. OpenROAD's post-clock-tree power checker flagged nine VPWR shapes and Magic extraction reported 22 obstruction overlaps at the SRAM. A KLayout geometry inspection found zero drawing-metal overlap in every flagged rectangle in the foundry macro GDS. The exported GDS passed all ten Tiny Tapeout prechecks locally. The IHP SG13CMOS5L rule deck reported zero violations. The [original shifter verification report](../../docs/shifter-signoff.md) covers the prechecked alternative.
 
 ## Rebuilding the Reactive reference
 
-The [Reactive GDS workflow](../.github/workflows/tinytapeout-gds.yml) stages the 8×4 SRAM design at 60 MHz. It uses the official Tiny Tapeout action and pins LibreLane to `3.1.0.dev4` following the [passing SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/actions/runs/42110088562). The historical physical verification above describes the earlier build.
+The [Reactive GDS workflow](../../.github/workflows/tinytapeout-gds.yml) stages the 8×4 SRAM design at 60 MHz. It uses the official Tiny Tapeout action and pins LibreLane to `3.1.0.dev4` following the [passing SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/actions/runs/42110088562). The historical physical verification above describes the earlier build.
 
 If hardening reaches the runner time limit, use the Tiny Tapeout flow locally. On a separate branch place the matching files at `gds/tt_um_js_protocol_emulator_reactive.gds` and `lef/tt_um_js_protocol_emulator_reactive.lef`. Start **Tiny Tapeout GDS** with **Package GDS and LEF from the selected ref** checked. The custom GDS action packages those files for precheck. This option applies to Reactive. [Jane Street design guidance](https://blog.janestreet.com/protocol-emulator-asic-competition/#design)

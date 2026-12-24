@@ -1,6 +1,6 @@
 # Configurable hardware shifter
 
-Original candidate and the transfer engine used by [Reactive](../../reactive/README.md). [Resident Lookahead](../../lead/README.md) is the current lead. [Compare the architectures](../../README.md#all-candidates).
+Original candidate and the transfer engine used by [Reactive](../reactive/README.md). [Resident Lookahead](../../lead/README.md) is the current lead. [Compare the architectures](../../README.md#all-candidates).
 
 The supervisor loads a transfer into a shared timer and shift engine. The engine launches and samples cells, handles optional framing, and transfers bytes through independent four-entry TX and RX FIFOs. It can shift up to 4096 words per instruction. The supervisor handles pin-level transitions such as START, STOP, and chip select, plus branches on sampled tails.
 

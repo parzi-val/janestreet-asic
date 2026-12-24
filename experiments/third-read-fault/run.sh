@@ -51,7 +51,7 @@ fi
 [ "$(git -C "$library" rev-parse HEAD)" = "$revision" ]
 git -C "$library" diff --exit-code HEAD -- DallasTemperature.cpp DallasTemperature.h
 
-sh reactive/tests/arduino/build_peer.sh "$store" "$output" \
+sh experiments/reactive/tests/arduino/build_peer.sh "$store" "$output" \
     -I"$library" "$experiment/dallas_peer.cpp" "$library/DallasTemperature.cpp"
 
 run_profile() {
@@ -64,7 +64,7 @@ run_profile() {
         crc-then-silent) mode=2 ;;
     esac
     image="$output/$clock-$profile_kind-$profile_read.hex"
-    python3 reactive/tools/assemble.py "$experiment/sensor.asm" --clock-hz "${clock}000000" \
+    python3 experiments/reactive/tools/assemble.py "$experiment/sensor.asm" --clock-hz "${clock}000000" \
         -D "FAIL_ON_READ=$profile_read" -D "FAULT_KIND=$mode" -o "$image"
     for profile_retries do
         evaluation/hdl "$output/arduino_peer" "$image" "$clock" "$profile_kind" "$profile_read" "$profile_retries"

@@ -36,7 +36,7 @@ The five architecture families below are available on `main`. A multi-agent syst
 | Candidate | Approach | What to explore |
 |---|---|---|
 | **[Resident Lookahead](lead/README.md)** | Two event-driven lanes with local rules and shared SRAM | Current lead. Autonomous replies, running CRC and concurrent targets |
-| [Reactive](reactive/README.md) | Timer and shifter plus a programmable edge and deadline engine | Previous lead. Adaptive serial recovery, driver faults, RC-5 and scoped USB replies |
+| [Reactive](experiments/reactive/README.md) | Timer and shifter plus a programmable edge and deadline engine | Previous lead. Adaptive serial recovery, driver faults, RC-5 and scoped USB replies |
 | [Timer and shifter](experiments/shifter/README.md) | A programmable supervisor delegates timed transfers to dedicated hardware | Compact baseline with fast SPI controller bursts |
 | [PRU-style core](experiments/pru/README.md) | One processor executes a 16-bit instruction stream | Firmware-defined timing, branching and fault handling |
 | [Dual PIO](experiments/pio/README.md) | Two independently programmed GPIO engines | Concurrent transfers and independent pin timing |
@@ -50,8 +50,7 @@ Two additional hardware variants live on separate branches. [Resident Controller
 | Path | Contents |
 |---|---|
 | [`lead/`](lead/) | Resident Lookahead RTL, program generators, pin tests, activity analysis and board firmware |
-| [`experiments/`](experiments/) | Original cores, protocol demos, fault injection and receiver experiments |
-| [`reactive/`](reactive/) | Previous lead, its assembler, examples, driver tests and RC-5 holdout |
+| [`experiments/`](experiments/) | Alternative cores including [Reactive](experiments/reactive/), protocol demos, driver tests and timing experiments |
 | [`shared/`](shared/) | Tiny Tapeout wrapper and [host programming interface](shared/host.md) |
 | [`evaluation/`](evaluation/) | Shared fixtures, coverage reports, HDL image, Tiny Tapeout exporter and physical checks |
 | [`docs/`](docs/) | Historical comparisons, shifter sign-off and the earlier Reactive draft |

@@ -18,8 +18,8 @@ The same reaction engine also emulated a subset of a DS18B20 temperature sensor.
 
 ## Verification
 
-- The [architecture and instruction set](../reactive/README.md) describe the register map, timing limits, firmware, and test commands. The [host interface](../shared/host.md) describes the upload handshake.
-- The [pin-level test runner](../reactive/tests/verify.py), [stock OneWire driver harness](../reactive/tests/arduino.sh), and [RC-5 test](../reactive/holdout/README.md) exercise actual firmware uploaded through the host pins. Routed functional simulations passed the nine baseline protocol cases and four reactive cases at 60 MHz.
+- The [architecture and instruction set](../experiments/reactive/README.md) describe the register map, timing limits, firmware, and test commands. The [host interface](../shared/host.md) describes the upload handshake.
+- The [pin-level test runner](../experiments/reactive/tests/verify.py), [stock OneWire driver harness](../experiments/reactive/tests/arduino.sh), and [RC-5 test](../experiments/reactive/holdout/README.md) exercise actual firmware uploaded through the host pins. Routed functional simulations passed the nine baseline protocol cases and four reactive cases at 60 MHz.
 - The 8×4 SRAM layout met extracted setup and hold timing at 60 MHz across three process corners. OpenROAD reported zero final routing and antenna violations, and Netgen matched the extracted top-level circuit. All ten Tiny Tapeout prechecks passed locally. The full IHP foundry rule deck reported zero violations.
 
 AI assistance was used to explore and implement architectures, build firmware and testbenches, and run and diagnose the physical design flow. Three agents built the initial candidates independently. A separate agent selected and implemented the RC-5 holdout after the reaction engine’s interface was frozen.

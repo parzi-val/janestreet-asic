@@ -76,9 +76,7 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
         raise ValueError("FIFO exchange requires Resident with byte frames")
     experiments = ROOT / "experiments"
     # Keep the published top module and export ID stable when promoting the design.
-    candidate_dir = {"resident-pin-rules": ROOT / "lead", "reactive": ROOT / "reactive"}.get(
-        candidate, experiments / candidate
-    )
+    candidate_dir = ROOT / "lead" if candidate == "resident-pin-rules" else experiments / candidate
     shifter_dir = experiments / "shifter"
     sources = sorted((candidate_dir / "rtl").glob("*.v"))
     if candidate == "reactive":
@@ -138,7 +136,7 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
                 shutil.copytree(shifter_dir / path, destination / "shifter" / path,
                                 ignore=shutil.ignore_patterns("__pycache__"))
     if candidate == "reactive":
-        holdout = ROOT / "reactive/holdout"
+        holdout = candidate_dir / "holdout"
         shutil.copy2(holdout / "rc5_rx.asm", destination / "examples/rc5_rx.asm")
         (docs / "holdout").mkdir()
         shutil.copy2(holdout / "README.md", docs / "holdout/README.md")

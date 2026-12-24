@@ -20,8 +20,8 @@ def main():
     filelist.write_text("shared/tt_um_js_protocol_emulator.v\n" + "".join(
         f"{path.relative_to(ROOT)}\n" for path in sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))
     ))
-    subprocess.run(["sh", "reactive/tests/arduino/build_peer.sh", "portable", str(BUILD),
-                    "reactive/tests/arduino_peer.cpp", f"-I{HERE}", '-DDEMO_BOARD_ADAPTER="board_adapter.h"'],
+    subprocess.run(["sh", "experiments/reactive/tests/arduino/build_peer.sh", "portable", str(BUILD),
+                    "experiments/reactive/tests/arduino_peer.cpp", f"-I{HERE}", '-DDEMO_BOARD_ADAPTER="board_adapter.h"'],
                    cwd=ROOT, env={**os.environ, "DEMO_RTL_FILELIST": str(BUILD / filelist.name)},
                    check=True, timeout=120)
     template = (ROOT / EXPERIMENT / "examples/onewire_sensor.asm.in").read_text()

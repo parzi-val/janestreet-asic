@@ -6,7 +6,7 @@ on:
       - '.github/workflows/tinytapeout-gds.yml'
       - 'evaluation/export_tt.py'
       - 'experiments/shifter/rtl/**'
-      - 'reactive/rtl/**'
+      - 'experiments/reactive/rtl/**'
       - 'shared/**'
   workflow_dispatch:
     inputs:

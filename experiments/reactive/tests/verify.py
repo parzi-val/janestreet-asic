@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'evaluation'))
 from run import EXPERIMENTS, PDK, TOP, WRAPPER, assemble, functional_cell_models, run, simulate
 
@@ -34,12 +34,12 @@ def test(clocks, build, sources, top, cases, baseline, timeout):
         vvp = folder / 'reactive.vvp'
         run(['evaluation/hdl', 'iverilog', '-g2012', '-s', 'tb_reactive',
              f'-DREACTIVE_TOP={top}', f'-Ptb_reactive.CLOCK_HZ={clock}',
-             '-o', str(vvp), 'reactive/tests/tb_reactive.sv', *map(str, sources)],
+             '-o', str(vvp), 'experiments/reactive/tests/tb_reactive.sv', *map(str, sources)],
             ROOT / folder / 'compile.log')
         for case, example, options in cases:
             image = folder / f'{case}.hex'
             try:
-                run([sys.executable, 'reactive/tools/assemble.py', f'reactive/examples/{example}.asm',
+                run([sys.executable, 'experiments/reactive/tools/assemble.py', f'experiments/reactive/examples/{example}.asm',
                      '-o', str(image), '--clock-hz', str(clock), *options],
                     ROOT / folder / f'{case}.assemble.log')
                 peer_args = []
@@ -86,7 +86,7 @@ def main():
         wrapper = build/'top.v'
         (ROOT / wrapper).write_text((ROOT/WRAPPER).read_text().replace('candidate_core core', 'reactive_candidate core', 1))
         sources = [wrapper, EXPERIMENTS / 'shifter/rtl/candidate_core.v',
-                   *sorted(path.relative_to(ROOT) for path in (ROOT/'reactive/rtl').glob('*.v'))]
+                   *sorted(path.relative_to(ROOT) for path in (ROOT/'experiments/reactive/rtl').glob('*.v'))]
     if args.sram:
         models = Path(os.environ.get('REACTIVE_SRAM_MODELS', IHP_MODELS / 'sg13cmos5l_sram/verilog'))
         sram_sources = [models / f'{SRAM}.v', models / 'RM_IHPSG13_1P_core_behavioral_bm_bist.v']
