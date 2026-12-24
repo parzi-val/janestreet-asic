@@ -150,6 +150,15 @@ module tb_reactive;
         uart_byte(crc ^ (corrupt_crc ? 8'h01 : 8'h00), period, 0);
     endtask
 
+    task automatic fault_sequence(input integer old_period, new_period, output integer changed_cycle);
+        integer other_cycle;
+            send_frame(8'hfe, 8'ha1, old_period, 0, 0, other_cycle);
+            send_frame(8'hff, 8'h55, old_period, 1, 0, other_cycle);
+            send_frame(8'h01, 8'h92, new_period, 0, 0, changed_cycle);
+            send_frame(8'h01, 8'haf, new_period, 0, 0, other_cycle);
+            #(TICK*ticks_us(955));
+    endtask
+
     task automatic adaptive_test(input bit fixed_rate, input bit malformed_only);
         reg [31:0] snapshot, item, status;
         reg [15:0] stamp;
@@ -174,11 +183,7 @@ module tb_reactive;
         end else begin
             // The host does not service the event FIFO or write configuration
             // during the complete fault sequence, including the baud change.
-            send_frame(8'hfe, 8'ha1, old_period, 0, 0, other_cycle);
-            send_frame(8'hff, 8'h55, old_period, 1, 0, other_cycle);
-            send_frame(8'h01, 8'h92, new_period, 0, 0, changed_cycle);
-            send_frame(8'h01, 8'haf, new_period, 0, 0, other_cycle);
-            #(TICK*ticks_us(955));
+            fault_sequence(old_period, new_period, changed_cycle);
             if (fixed_rate) begin
                 deliveries = 0;
                 wrong_rate_faults = 0;
@@ -375,6 +380,9 @@ module tb_reactive;
     endtask
 
     string scenario, program_path, spi_path;
+`ifdef RESIDENT_DUAL_RATE
+    `include "lead/dual_rate.svh"
+`else
     reg [31:0] stop_status;
     initial begin
         if (!$value$plusargs("scenario=%s", scenario) || !$value$plusargs("program=%s", program_path))
@@ -404,6 +412,7 @@ module tb_reactive;
         $finish;
     end
 
+`endif
     initial begin
         #20_000_000;
         $fatal(1, "Test timeout: %s", scenario);
