@@ -366,7 +366,10 @@ module tb_rules;
         if (!file_id) $fatal(1, "Cannot open %s", program_path);
         scanned = $fscanf(file_id, "%h %h", address, value);
         while (scanned == 2) begin
-            write_reg(address, value);
+            if ($test$plusargs("compact_load") && value < 256)
+                byte_transfer(1, address, value[7:0]);
+            else
+                write_reg(address, value);
             scanned = $fscanf(file_id, "%h %h", address, value);
         end
         if (!$feof(file_id)) $fatal(1, "Invalid program %s", program_path);

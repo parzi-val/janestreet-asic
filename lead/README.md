@@ -321,3 +321,31 @@ python3 lead/clock_wires.py \
   /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.nom.spef \
   build/spi-comparison/counts.json
 ```
+
+### Sparse table loading
+
+Both lanes must be stopped. The default remains a full load. Add `--frames` to
+prefix each address/value line with opcode 3 for zero-extended bytes or 1 for
+full words. Adjacent pairs share one address write. The hardware is unchanged.
+
+* Use `--previous retained.bin` only with an exact copy of the selected bank.
+  After power loss, an interrupted load or another program using that bank,
+  reload in full. Patches write both bytes of each changed pair.
+* Use `--commands keys.bin` only for a closed set of direct commands. Supply
+  one binary byte per reachable command. Unlisted pairs retain arbitrary data,
+  potentially including previous replies. There is no hardware guard. Feedback
+  mode rejects this option because its keys depend on earlier responses.
+
+| Mode 0 with CRC-8 bytes as direct data | Setup beats | First N at or below original FIFO traffic |
+|---|---:|---:|
+| Original full writes | 1,540 | 368 |
+| Full table, mixed widths | 1,486 | 355 |
+| Only keys 0–7 reachable | 122 | 14 |
+| Only keys 1, 17, 33, 49 reachable | 137 | 18 |
+| Identical retained table, reconfigure lane | 73 | 4 |
+
+Counts compare against the documented FIFO cost of 68 + 4N for N ≥ 4.
+Using byte writes for FIFO pin setup too saves six beats, moving the eight-key
+case to 15 bytes. Run `python3 lead/test_sparse.py` for the cost and pair checks.
+The dual lookup sweep patches four corrupted words, then checks every key while
+the second lane computes CRC. These are traffic counts, not board measurements.
