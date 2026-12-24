@@ -66,6 +66,30 @@ module tb_rc5;
 
     `include "evaluation/demo_host.svh"
 
+`ifdef RESIDENT_RC5
+    bit polling;
+    task automatic load_program(input string path);
+        integer handle;
+        reg [7:0] address;
+        reg [31:0] data;
+        handle = $fopen(path, "r");
+        if (!handle) $fatal(1, "Cannot open program");
+        while ($fscanf(handle, "%h %h", address, data) == 2)
+            write_reg(address, data);
+        $fclose(handle);
+        polling = 1;
+    endtask
+
+    initial begin
+        reg [31:0] data;
+        wait (polling);
+        while (polling) begin
+            read_reg(1, data);
+            $display("STATUS %0d %0d", $time / delay_us(1), data);
+            #(delay_us(100));
+        end
+    end
+`else
     task automatic load_program(input string path);
         integer handle, got, words;
         reg [31:0] word;
@@ -85,6 +109,7 @@ module tb_rc5;
         $display("Loaded %0d words through host pins", words);
     endtask
 
+`endif
     // Generate RC-5 directly from the spec's two half-symbol levels.
     // corrupt_bit numbers the first transmitted bit as zero. A missing midpoint
     // holds the first level through both halves of that bit.
@@ -130,6 +155,13 @@ module tb_rc5;
         send_frame(EXTENDED, 910, -1);
         #(delay_us(3000));
 
+`ifdef RESIDENT_RC5
+        polling = 0;
+        #(delay_us(120));
+        read_reg(4, status);
+        if (status[31:16] !== 0 || !status[15:0]) $fatal(1, "Lane drops or no events");
+        $display("Resident trace complete");
+`else
         read_reg(8'h41, status);
         if (status !== 32'h43)
             $fatal(1, "Expected four reports, running receiver and no fault, status=%h", status);
@@ -143,6 +175,7 @@ module tb_rc5;
         if (status !== 0) $fatal(1, "Dropped reports %0d", status);
         $display("PASS RC-5 core=%0d Hz accepted=%04h,%04h,%04h malformed=1",
                  CLOCK_HZ, STANDARD, TOGGLED, EXTENDED);
+`endif
         $finish;
     end
 
