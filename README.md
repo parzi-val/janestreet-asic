@@ -12,7 +12,7 @@ The design starts with a practical question. If a controller keeps sending bytes
 
 1. **Keep common decisions close to the pins.** Each lane holds eight rules for the events it expects most often. A matching rule can update the output on the next core clock. Both lanes can act at once.
 2. **Use the last bit to choose a reply.** After seven SPI bits, only two possible command bytes remain. The chip fetches both replies in one 16-bit memory read. The last bit selects the reply for the following byte. The same table can compute a running CRC when the previous result feeds back into the lookup.
-3. **Give the host a choice.** Use the table for predictable replies or the FIFO queues for arbitrary two-way data. On the same 32-byte test, the table needed zero live host transfers and the FIFO needed 132. Each transfer is one request and acknowledgment on the programming link. A full table costs 1,540 transfers to load, so short jobs can favor the FIFO.
+3. **Give the host a choice.** Use the table for predictable replies or the FIFO queues for arbitrary two-way data. On the same 32-byte test, the table needed zero live host transfers and the FIFO needed 132. Each transfer is one request and acknowledgment on the programming link. Loading a full table costs 1,540 transfers with full-width writes. [Sparse loading](lead/README.md#sparse-table-loading) cuts setup to 122 for a device restricted to commands 0–7 with the example response data.
 
 The key tradeoff is flexibility. A table consumes half of the shared SRAM per lane, bypasses that lane’s queues and requires its pin actions to fit in eight rules. Reactive still has the broadest [shared demo coverage](evaluation/README.md#recorded-results). We chose Resident for its predictable response time, simultaneous operation and verified physical implementation. The final submission is still open.
 
@@ -25,6 +25,7 @@ The key tradeoff is flexibility. A table consumes half of the shared SRAM per la
 | Physical checks | All ten Tiny Tapeout prechecks passed. Zero fanout, capacitance and slew violations. Both power rails connected |
 | SPI target | All four modes at 7.5 MHz. A continuous 266-byte burst ran without host service while the other lane used SRAM |
 | Concurrent operation | Addressed I²C reads at 100 and 400 kHz during 115,200 baud UART transmission |
+| Host-assisted tests | [RC-5](lead/RC5.md) and [two-rate serial recovery](lead/DUAL_RATE.md) at 30 and 60 MHz with active host polling |
 | Other pin tests | UART receive, transmit and echo, 1-Wire reset and presence, and a 20 Mb/s pulse stream |
 
 These results come from layout reports and simulation. **Physical board measurements are pending.** The current lead’s demos cover SPI and I²C target operation. Controller roles, low-speed USB and Ethernet are outside its verified scope.

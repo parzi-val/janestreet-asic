@@ -18,6 +18,19 @@ Keep time-critical replies on the chip. The host chooses the program, pin assign
 
 Run commands from the repository root. The [quick start](../README.md#run-the-lead) covers both memory models.
 
+## Shared demo coverage
+
+| Reactive demo | Resident on unchanged portable RTL | Work left to the host |
+|---|---|---|
+| [RC-5 holdout](RC5.md) | Three valid frames and one missing midpoint, one lane | Poll state, group bits, reject malformed frames |
+| [Serial recovery](DUAL_RATE.md) | Both valid packets across a rate change, both lanes | Drain FIFOs, select rate, check CRC, detect gaps and duplicates |
+| Driver faults | 1-Wire reset and presence only | Full sensor and driver retry sequence remains unported |
+| Low-speed USB | No verified IN-to-NAK path | Token validation and timed reply remain unported |
+
+The first two rows reuse Reactive's waveforms at 30 and 60 MHz. Reactive runs
+those sequences with the host idle. Keep the host-assisted trials separate
+when comparing autonomous capability.
+
 ## Pin-event rules
 
 Two programmable lanes observe synchronized GPIO edges and timer expiry. Each lane has eight resident rules that match its current state and event. A hit applies its action and updates state at the next clock edge. A miss goes to a shared single-port SRAM through a round-robin arbiter. Resident hits in the other lane keep executing while the lookup is in flight. The design selects one input and one output per lane. Lane 0 owns GPIOs 0–3 for output and lane 1 owns GPIOs 4–7.
