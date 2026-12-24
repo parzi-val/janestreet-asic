@@ -144,7 +144,7 @@ def main():
                        .replace("candidate_core core", "reactive_candidate core", 1))
     sources = [
         wrapper,
-        *sorted((ROOT / "reactive/rtl").glob("*.v")),
+        *sorted((ROOT / "experiments/reactive/rtl").glob("*.v")),
         ROOT / "experiments/shifter/rtl/candidate_core.v",
         EXPERIMENT / "tb_target.sv",
     ]
@@ -170,7 +170,7 @@ def main():
         for fault_read in (0, 3):
             image = output / f"target-{clock}-{fault_read}.hex"
             subprocess.run(
-                [sys.executable, "reactive/tools/assemble.py", EXPERIMENT / "sensor.asm",
+                [sys.executable, "experiments/reactive/tools/assemble.py", EXPERIMENT / "sensor.asm",
                  "--clock-hz", str(clock), "-D", f"FAULT_TEMP_READ={fault_read}", "-o", image],
                 cwd=ROOT, check=True,
             )

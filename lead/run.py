@@ -446,9 +446,9 @@ def main():
     top = BUILD / "top-reactive.v"
     (ROOT / top).write_text((ROOT / WRAPPER).read_text()
                            .replace("candidate_core core", "reactive_candidate core", 1))
-    incumbent = [top, *sorted((ROOT / "reactive/rtl").glob("*.v")),
+    incumbent = [top, *sorted((ROOT / "experiments/reactive/rtl").glob("*.v")),
                  ROOT / "experiments/shifter/rtl/candidate_core.v"]
-    assemble_path = ROOT / "reactive/tools/assemble.py"
+    assemble_path = ROOT / "experiments/reactive/tools/assemble.py"
     run([sys.executable, str(assemble_path), str(EXPERIMENT / "echo.asm"),
          "-o", str(BUILD / "echo.hex")], ROOT / BUILD / "assemble.log")
 

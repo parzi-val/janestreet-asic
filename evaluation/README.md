@@ -38,7 +38,7 @@ The SPI target fixture uses the same 32-byte stream, FIFO servicing, and modeled
 The two Resident SPI profiles are `resident-spi-target` and `resident-byte-frames`. Use `python3 evaluation/coverage.py resident-spi-target resident-byte-frames --case spi-target` to reproduce that column.
 
 - The resident-rule design assigns one driven pin per lane. The SPI controller fixture requires independent SCK, MOSI and CS outputs. Porting that controller requires additional output control in the resident RTL. [Resident pin rules](../lead/README.md)
-- The standalone shifter executes one timed transfer at a time. The concurrent SPI and sensor fixtures require an independent responder, which the reactive design provides. [Shifter instruction set](../experiments/shifter/README.md#instruction-encoding) · [Reactive design](../reactive/README.md)
+- The standalone shifter executes one timed transfer at a time. The concurrent SPI and sensor fixtures require an independent responder, which the reactive design provides. [Shifter instruction set](../experiments/shifter/README.md#instruction-encoding) · [Reactive design](../experiments/reactive/README.md)
 - The PRU port handles the stock OneWire wire transaction and both checksum cases. The DallasTemperature fixture separately checks per-read reports after the wire traffic, addressed sensor commands and selectable retry faults. That needs additional firmware, with a way to retain the reports through the PRU’s four-byte receive FIFO. The PIO presence-pulse fixture now passes during SPI. Full sensor replies and driver fault reports still need PIO firmware. [DallasTemperature fixture](../experiments/third-read-fault/README.md)
 
 ## Add an experiment
@@ -49,10 +49,10 @@ Port the demo firmware to the candidate's ISA and preserve the same peer, wire v
 |---|---|
 | SPI target streaming | [Shared streaming peer](../lead/tb_rules.sv) and [firmware runner](spi_target.py) |
 | UART, SPI controller, I²C controller | [Baseline pin bench](tb_protocols.sv) and [runner](run.py) |
-| Adaptive receive, 1-Wire wire traffic and concurrent SPI | [Reactive pin bench](../reactive/tests/tb_reactive.sv) |
-| Stock OneWire and DallasTemperature driver | [Simulated Arduino board](../reactive/tests/arduino/board.cpp) and [DallasTemperature peer](../experiments/third-read-fault/dallas_peer.cpp) |
+| Adaptive receive, 1-Wire wire traffic and concurrent SPI | [Reactive pin bench](../experiments/reactive/tests/tb_reactive.sv) |
+| Stock OneWire and DallasTemperature driver | [Simulated Arduino board](../experiments/reactive/tests/arduino/board.cpp) and [DallasTemperature peer](../experiments/third-read-fault/dallas_peer.cpp) |
 | MCP9808 I²C target with concurrent SPI | [Stock-driver harness](../experiments/i2c-sensor-target/run.py) and [pin bench](../experiments/i2c-sensor-target/tb_target.sv) |
-| RC-5 and USB | [RC-5 pin bench](../reactive/holdout/tb_rc5.sv) and [USB pin bench](../experiments/usb-ls-in-nak/tb_usb_reply.sv) |
+| RC-5 and USB | [RC-5 pin bench](../experiments/reactive/holdout/tb_rc5.sv) and [USB pin bench](../experiments/usb-ls-in-nak/tb_usb_reply.sv) |
 
 The I²C target, RC-5, USB, and reactive pin benches accept `REACTIVE_TOP` to select a compatible Tiny Tapeout top. Their default `write_reg` and `read_reg` tasks target the reactive host map. Define `DEMO_HOST_ADAPTER` as a quoted include path to supply those two tasks. They can translate each logical fixture access using `raw_write_reg` and `raw_read_reg` over the shared nibble handshake. The Arduino peer can use the same unchanged driver with a different DUT file list by setting `DEMO_RTL_FILELIST` for `build_peer.sh`. Define `DEMO_BOARD_ADAPTER` in the C++ flags to supply `Board::program` and `Board::read_register` in namespace `sensor_sim`. The supplied methods can use `write_register` and `read_raw_register` for actual host transactions.
 

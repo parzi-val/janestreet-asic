@@ -27,7 +27,7 @@ def main():
                      ROOT / folder / f"{name}-assemble.log")
         sim = folder / "concurrent.vvp"
         run(["evaluation/hdl", "iverilog", "-g2012", "-s", "tb_reactive", f"-Ptb_reactive.CLOCK_HZ={clock}",
-             f'-DDEMO_HOST_ADAPTER="{ADAPTER}"', "-o", str(sim), "reactive/tests/tb_reactive.sv",
+             f'-DDEMO_HOST_ADAPTER="{ADAPTER}"', "-o", str(sim), "experiments/reactive/tests/tb_reactive.sv",
              str(WRAPPER), *map(str, sources)], ROOT / folder / "compile.log")
         result = run(["evaluation/hdl", "vvp", str(sim), "+scenario=concurrent", f"+program={program}",
                       f"+spi={spi}"], ROOT / folder / "concurrent.log")

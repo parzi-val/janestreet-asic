@@ -9,7 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 SRAM = Path(os.environ.get("REACTIVE_SRAM_MODELS",
                           ROOT / "build/physical-pdk/ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram/verilog"))
@@ -25,12 +25,12 @@ def run(args):
 def test(clock, folder, wrapper, compiler_args):
     image = folder / "rc5.hex"
     compiled = folder / "rc5.vvp"
-    run([sys.executable, "reactive/tools/assemble.py", HERE / "rc5_rx.asm",
+    run([sys.executable, "experiments/reactive/tools/assemble.py", HERE / "rc5_rx.asm",
          "--clock-hz", str(clock), "-o", image])
     run(["evaluation/hdl", "iverilog", "-g2012", "-s", "tb_rc5",
          f"-Ptb_rc5.CLOCK_HZ={clock}", "-o", compiled, HERE / "tb_rc5.sv",
-         wrapper, "experiments/shifter/rtl/candidate_core.v", "reactive/rtl/reactive_engine.v",
-         "reactive/rtl/reactive_candidate.v", *compiler_args])
+         wrapper, "experiments/shifter/rtl/candidate_core.v", "experiments/reactive/rtl/reactive_engine.v",
+         "experiments/reactive/rtl/reactive_candidate.v", *compiler_args])
     output = run(["evaluation/hdl", "vvp", compiled, f"+program={image}"])
     if not any(line.startswith(f"PASS RC-5 core={clock} Hz") for line in output.splitlines()):
         raise RuntimeError(output)

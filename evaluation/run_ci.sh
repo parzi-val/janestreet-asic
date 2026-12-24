@@ -20,6 +20,6 @@ if [[ "$store" == sram ]]; then
     export REACTIVE_SRAM_MODELS="$root/$logs/models"
     python3 evaluation/fetch_sram_models.py --output "$REACTIVE_SRAM_MODELS" 2>&1 | tee "$logs/models.log"
 fi
-python3 reactive/tests/verify.py "$@" 2>&1 | tee "$logs/pins.log"
-python3 reactive/holdout/run.py "$@" 2>&1 | tee "$logs/rc5.log"
-bash reactive/tests/arduino.sh "$@" 2>&1 | tee "$logs/onewire.log"
+python3 experiments/reactive/tests/verify.py "$@" 2>&1 | tee "$logs/pins.log"
+python3 experiments/reactive/holdout/run.py "$@" 2>&1 | tee "$logs/rc5.log"
+bash experiments/reactive/tests/arduino.sh "$@" 2>&1 | tee "$logs/onewire.log"

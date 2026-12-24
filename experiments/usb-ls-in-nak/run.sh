@@ -18,12 +18,12 @@ fi
 
 output="build/usb-ls-in-nak/$model"
 mkdir -p "$output"
-python3 reactive/tools/assemble.py "$experiment/receive.asm" -o "$output/receive.hex"
+python3 experiments/reactive/tools/assemble.py "$experiment/receive.asm" -o "$output/receive.hex"
 python3 experiments/shifter/tools/assemble.py "$experiment/nak.asm" -o "$output/nak.hex"
 sed 's/candidate_core core/reactive_candidate core/' shared/tt_um_js_protocol_emulator.v > "$output/top.v"
 evaluation/hdl iverilog "${compiler_args[@]}" -s tb_usb_reply -o "$output/usb.vvp" \
     "$experiment/tb_usb_reply.sv" "$output/top.v" \
-    reactive/rtl/reactive_candidate.v reactive/rtl/reactive_engine.v \
+    experiments/reactive/rtl/reactive_candidate.v experiments/reactive/rtl/reactive_engine.v \
     experiments/shifter/rtl/candidate_core.v
 for rate in -500 0 500; do
     evaluation/hdl vvp "$output/usb.vvp" "+ppm=$rate" \

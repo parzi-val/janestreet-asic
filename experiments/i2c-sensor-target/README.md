@@ -1,6 +1,6 @@
 # I²C temperature sensor target
 
-This demo exercises [Reactive](../../reactive/README.md). The current lead has a separate [addressed I²C and UART test](../../lead/README.md#concurrent-demos) with a smaller target interface.
+This demo exercises [Reactive](../reactive/README.md). The current lead has a separate [addressed I²C and UART test](../../lead/README.md#concurrent-demos) with a smaller target interface.
 
 The reactive engine emulates the read-only path of an MCP9808 at address `0x18` on a 100 kHz I²C bus. GPIO 6 receives SCL and GPIO 7 supplies open-drain SDA. Fit pull-ups to both lines on a board. The firmware acknowledges the address, accepts a register pointer, handles repeated START and STOP, and returns the manufacturer ID, device ID, and ambient temperature registers. It occupies 112 of the 256 available words. The pin tests use an ideal digital bus and an external controller clock. [Microchip register reference](https://onlinedocs.microchip.com/oxy/GUID-E22726BA-F321-4F22-9A99-2F3CADEC9AAB-en-US-1/GUID-E3B6C1D7-1A2E-4A30-80EB-5C4FDA227C4F.html) · [NXP I²C specification](https://www.nxp.com/docs/en/user-guide/UM10204.pdf)
 

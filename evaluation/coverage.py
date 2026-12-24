@@ -70,8 +70,8 @@ def reactive_suites(store):
         pins[key] = expected(*(rf"^PASS {scenario} @ {clock} Hz$"
                                for clock in CLOCKS for scenario in scenarios))
     return (
-        Suite("pins", (sys.executable, "reactive/tests/verify.py", *options), pins),
-        Suite("onewire", ("bash", "reactive/tests/arduino.sh", *options), {
+        Suite("pins", (sys.executable, "experiments/reactive/tests/verify.py", *options), pins),
+        Suite("onewire", ("bash", "experiments/reactive/tests/arduino.sh", *options), {
             "onewire-driver": expected(*(rf"^PASS Arduino OneWire driver @ {mhz} MHz, checksum {result}$"
                                           for mhz in (60, 30) for result in ("validated", "rejected"))),
         }),
@@ -85,7 +85,7 @@ def reactive_suites(store):
             "i2c-target-spi": expected(*(rf"^PASS {mhz} MHz, injected NACK #{fault},"
                                          for mhz in (60, 30) for fault in (0, 3))),
         }),
-        Suite("rc5", (sys.executable, "reactive/holdout/run.py", *options), {
+        Suite("rc5", (sys.executable, "experiments/reactive/holdout/run.py", *options), {
             "rc5": expected(*(rf"^PASS RC-5 core={clock} Hz" for clock in CLOCKS)),
         }),
         Suite("usb", ("bash", "experiments/usb-ls-in-nak/run.sh", *options), {

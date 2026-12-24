@@ -60,7 +60,7 @@ def main():
         wrapper = folder / "top.v"
         wrapper.write_text((ROOT / WRAPPER).read_text().replace("candidate_core core", "reactive_candidate core", 1))
         sources[0] = wrapper
-        sources.extend(sorted((ROOT / "reactive/rtl").glob("*.v")))
+        sources.extend(sorted((ROOT / "experiments/reactive/rtl").glob("*.v")))
         if args.candidate == "reactive-sram":
             models = ROOT / "build/sram-models"
             fetch(models)

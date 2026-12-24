@@ -1,6 +1,6 @@
 # Low-speed USB IN-to-NAK experiment
 
-This transaction runs on [Reactive](../../reactive/README.md). USB is outside the [current lead’s verified protocols](../../README.md#what-we-have-verified). See also the [receiver timing experiment](../edge-recovery/README.md).
+This transaction runs on [Reactive](../reactive/README.md). USB is outside the [current lead’s verified protocols](../../README.md#what-we-have-verified). See also the [receiver timing experiment](../edge-recovery/README.md).
 
 The existing reactive and shifter engines exchange one low-speed USB transaction in pin-level simulation at 60 MHz. Two firmware images fit in 121 of 256 reactive words and 32 of 32 shifter words. The test uploads both through the standard host link and then sends packets on the protocol pins.
 

@@ -1,4 +1,4 @@
-# Fixed-temperature DS18B20 test target derived from reactive/examples/onewire_sensor.asm.
+# Fixed-temperature DS18B20 test target derived from experiments/reactive/examples/onewire_sensor.asm.
 # FAIL_ON_READ selects a one-shot scratchpad read. Zero disables the fault.
 # FAULT_KIND selects a bad CRC (0), a silent scratchpad (1), or a
 # fixed bad-CRC-then-silent script on reads 3 and 4 (2).
