@@ -77,8 +77,9 @@ foreach pin [$ram getITerms] {
     }
     if {[llength $sinks]} { branch resident_${dir}_$bit $net $sinks $x $y }
 }
-# Split eight-load signal branches before routing. Avoid relying on the
-# generated instance numbers, which change between synthesis runs.
+# Routing adds antenna diodes after this step. Reserve a load on long
+# seven-sink signals. The first failing spans were 428–613 microns.
+set threshold [expr {350 * [$block getDbUnitsPerMicron]}]
 set split 0
 foreach inst [$block getInsts] {
     if {[[$inst getMaster] getName] ne "sg13cmos5l_buf_1"} { continue }
@@ -90,7 +91,18 @@ foreach inst [$block getInsts] {
         lassign [lrange [$pin getAvgXY] end-1 end] x y
         lappend loads [list $x $y $pin]
     }
-    if {[llength $loads] != 8} { continue }
+    if {[llength $loads] < 7} { continue }
+    if {[llength $loads] == 7} {
+        set points $loads
+        lassign [lrange [[$inst findITerm X] getAvgXY] end-1 end] x y
+        lappend points [list $x $y]
+        set span 0
+        foreach axis {0 1} {
+            set sorted [lsort -integer -index $axis $points]
+            incr span [expr {[lindex $sorted end $axis] - [lindex $sorted 0 $axis]}]
+        }
+        if {$span < $threshold} { continue }
+    }
     set group {}
     set x 0
     set y 0
@@ -102,7 +114,7 @@ foreach inst [$block getInsts] {
     }
     branch resident_split_[incr split] $net $group [expr {$x/4}] [expr {$y/4}]
 }
-puts "Split $split eight-load branches"
+puts "Split $split branches for antenna headroom"
 global_connect
 source $::env(SCRIPTS_DIR)/openroad/common/dpl.tcl
 check_placement -verbose
