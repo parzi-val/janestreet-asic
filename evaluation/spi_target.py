@@ -68,7 +68,7 @@ def main():
     select_clocks = {"pio": 6, "pru": 8, "shifter": args.half_clocks}[candidate]
     run(["evaluation/hdl", "iverilog", "-g2012", "-s", "tb_rules", "-Ptb_rules.FIRMWARE_TARGET=1",
          f"-Ptb_rules.SPI_SELECT_CLOCKS={select_clocks}",
-         "-o", str(sim), "experiments/resident-pin-rules/tb_rules.sv", *map(str, sources)],
+         "-o", str(sim), "lead/tb_rules.sv", *map(str, sources)],
         folder / "compile.log")
     for mode in range(4):
         program = assemble_target(candidate, mode, folder, args.half_clocks)
