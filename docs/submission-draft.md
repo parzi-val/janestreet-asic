@@ -1,5 +1,7 @@
 # Reactive protocol emulator
 
+Historical draft for the Reactive candidate. The [current lead](../lead/README.md) has its own design and verification record.
+
 This 8×4 Tiny Tapeout design combines a programmable timer and shifter with a second programmable engine for responses to external events. Each engine has its own program store and can drive its own group of GPIOs. The reaction engine timestamps edges, waits for absolute deadlines, and can schedule a pin transition while its program is waiting for input. The host loads both engines through a nibble handshake.
 
 ## Recovery under a rate change

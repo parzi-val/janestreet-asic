@@ -76,7 +76,7 @@ jobs:
       - name: Replay the full resident pin suite
         shell: bash
         run: |
-          python3 experiments/resident-pin-rules/run.py \
+          python3 lead/run.py \
             --fifo-exchange --lookahead --netlist build/submission/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
             --cell-models build/pdk-cells | tee build/routed-replay.log
       - name: Upload routed replay logs

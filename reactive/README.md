@@ -1,5 +1,7 @@
 # Reactive protocol emulator
 
+Reactive was the previous lead. It remains the reference for adaptive reception, driver fault injection and the RC-5 holdout. [Resident Lookahead](../lead/README.md) is the current lead. [Compare candidates](../README.md#all-candidates).
+
 This candidate pairs the verified timer and shifter with a separately programmable reaction engine. The shifter keeps steady transfers running. The reaction engine timestamps synchronized pin transitions, runs short programs against the clock, and schedules a GPIO action for an absolute deadline. Each engine has its own program store and can own a disjoint group of output pins. Either engine can observe all eight inputs.
 
 ## Demonstrations
@@ -96,3 +98,9 @@ The portable and IHP SRAM-backed simulations passed all 12 coverage rows. They p
 The 8×4 IHP SG13CMOS5L SRAM layout routed at 60 MHz in LibreLane 3.1.0rc1. Extracted timing across three process corners gave +1.125 ns worst setup slack and +0.083 ns worst hold slack. OpenROAD reported zero final routing violations and zero antenna-violating nets. The routed layout uses 0.215 mm² of standard cells and 0.028 mm² of SRAM. The KLayout GDS SHA-256 is `96be54b05cb1a3cb9c5dbf9b7bbccef49ad72bc4792d340c72219fe281b8a15a`.
 
 Netgen matched the extracted top-level circuit to the schematic with the SRAM represented as a foundry macro. OpenROAD's post-clock-tree power checker flagged nine VPWR shapes and Magic extraction reported 22 obstruction overlaps at the SRAM. A KLayout geometry inspection found zero drawing-metal overlap in every flagged rectangle in the foundry macro GDS. The exported GDS passed all ten Tiny Tapeout prechecks locally. The IHP SG13CMOS5L rule deck reported zero violations. The [original shifter verification report](../docs/shifter-signoff.md) covers the prechecked alternative.
+
+## Rebuilding the Reactive reference
+
+The [Reactive GDS workflow](../.github/workflows/tinytapeout-gds.yml) stages the 8×4 SRAM design at 60 MHz. It uses the official Tiny Tapeout action and pins LibreLane to `3.1.0.dev4` following the [passing SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/actions/runs/42110088562). The historical physical verification above describes the earlier build.
+
+If hardening reaches the runner time limit, use the Tiny Tapeout flow locally. On a separate branch place the matching files at `gds/tt_um_js_protocol_emulator_reactive.gds` and `lef/tt_um_js_protocol_emulator_reactive.lef`. Start **Tiny Tapeout GDS** with **Package GDS and LEF from the selected ref** checked. The custom GDS action packages those files for precheck. This option applies to Reactive. [Jane Street design guidance](https://blog.janestreet.com/protocol-emulator-asic-competition/#design)

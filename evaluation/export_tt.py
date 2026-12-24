@@ -75,7 +75,10 @@ def export(candidate, destination, clock_hz, author, sram=False, byte_frames=Fal
     if fifo_exchange and (candidate != "resident-pin-rules" or not byte_frames):
         raise ValueError("FIFO exchange requires Resident with byte frames")
     experiments = ROOT / "experiments"
-    candidate_dir = ROOT / candidate if candidate == "reactive" else experiments / candidate
+    # Keep the published top module and export ID stable when promoting the design.
+    candidate_dir = {"resident-pin-rules": ROOT / "lead", "reactive": ROOT / "reactive"}.get(
+        candidate, experiments / candidate
+    )
     shifter_dir = experiments / "shifter"
     sources = sorted((candidate_dir / "rtl").glob("*.v"))
     if candidate == "reactive":

@@ -10,8 +10,8 @@ import shutil
 import sys
 
 
-ROOT = Path(__file__).resolve().parents[2]
-EXPERIMENT = Path("experiments/resident-pin-rules")
+ROOT = Path(__file__).resolve().parents[1]
+EXPERIMENT = Path("lead")
 BUILD = Path("build/resident-pin-rules")
 sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch

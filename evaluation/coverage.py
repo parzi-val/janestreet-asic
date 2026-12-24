@@ -202,6 +202,7 @@ def main():
     args = parser.parse_args()
     profiles = adapters()
     paths = sorted((ROOT / "experiments").glob("*/coverage*.json"))
+    paths.extend(sorted((ROOT / "lead").glob("coverage*.json")))
     for path in dict.fromkeys(path.resolve() for path in [*paths, *args.adapter]):
         try:
             name, adapter = load_adapter(path)

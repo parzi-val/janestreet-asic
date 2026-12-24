@@ -9,7 +9,7 @@ import sys
 from generate_demos import demo_data
 
 BOARD = Path(__file__).resolve().parent
-ROOT = BOARD.parents[2]
+ROOT = BOARD.parents[1]
 sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
 from run import functional_cell_models

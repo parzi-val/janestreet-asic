@@ -5,7 +5,7 @@
       "name": "spi-target",
       "command": [
         "python3",
-        "experiments/resident-pin-rules/run.py"
+        "lead/run.py"
       ],
       "passes": {
         "spi-target": [

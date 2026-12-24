@@ -1,5 +1,9 @@
 # Protocol and demo coverage
 
+**Current lead · [Resident Lookahead](../lead/README.md)**
+
+Run `python3 lead/run.py --fifo-exchange --lookahead` for the integrated lead. Its pin suite covers UART RX/TX and echo, addressed I²C during UART TX, 1-Wire presence, SPI response tables and FIFO streaming. The shared matrix below records only tests run against common peers. A narrower pin test does not establish a pass for a full sensor or driver fixture.
+
 Run the pin-level fixtures against every candidate with the repository's HDL Docker image. The shared baseline covers UART TX/RX, all four SPI controller modes, and an I²C controller read with clock stretching and NACK handling. The extra demo rows cover adaptive reception, 1-Wire faults and concurrent SPI, an I²C target driven by the stock MCP9808 library, the RC-5 holdout, and the scoped low-speed USB reply. SPI target streaming has its own row because the peer supplies the clock.
 
 ```sh
@@ -12,7 +16,7 @@ The report goes to `build/protocol-coverage/results.md` and `results.json`, with
 
 ## Recorded results
 
-| Scenario | PIO | Timer/shifter | PRU | Reactive portable and IHP SRAM | Resident rules, both host formats |
+| Scenario | PIO | Timer/shifter | PRU | Reactive portable and IHP SRAM | Resident SPI profiles, both host formats |
 | --- | --- | --- | --- | --- | --- |
 | UART TX/RX | Pass | Pass | Pass | Pass | Unported |
 | SPI controller modes 0–3 | Pass | Pass | Pass | Pass | Unported |
@@ -31,7 +35,9 @@ The SPI target fixture uses the same 32-byte stream, FIFO servicing, and modeled
 
 ### Remaining ports
 
-- The resident-rule design assigns one driven pin per lane. The SPI controller fixture requires independent SCK, MOSI and CS outputs. Porting that controller requires additional output control in the resident RTL. [Resident pin rules](../experiments/resident-pin-rules/README.md)
+The two Resident SPI profiles are `resident-spi-target` and `resident-byte-frames`. Use `python3 evaluation/coverage.py resident-spi-target resident-byte-frames --case spi-target` to reproduce that column.
+
+- The resident-rule design assigns one driven pin per lane. The SPI controller fixture requires independent SCK, MOSI and CS outputs. Porting that controller requires additional output control in the resident RTL. [Resident pin rules](../lead/README.md)
 - The standalone shifter executes one timed transfer at a time. The concurrent SPI and sensor fixtures require an independent responder, which the reactive design provides. [Shifter instruction set](../experiments/shifter/README.md#instruction-encoding) · [Reactive design](../reactive/README.md)
 - The PRU port handles the stock OneWire wire transaction and both checksum cases. The DallasTemperature fixture separately checks per-read reports after the wire traffic, addressed sensor commands and selectable retry faults. That needs additional firmware, with a way to retain the reports through the PRU’s four-byte receive FIFO. The PIO presence-pulse fixture now passes during SPI. Full sensor replies and driver fault reports still need PIO firmware. [DallasTemperature fixture](../experiments/third-read-fault/README.md)
 
@@ -41,7 +47,7 @@ Port the demo firmware to the candidate's ISA and preserve the same peer, wire v
 
 | Coverage | Shared fixture |
 |---|---|
-| SPI target streaming | [Shared streaming peer](../experiments/resident-pin-rules/tb_rules.sv) and [firmware runner](spi_target.py) |
+| SPI target streaming | [Shared streaming peer](../lead/tb_rules.sv) and [firmware runner](spi_target.py) |
 | UART, SPI controller, I²C controller | [Baseline pin bench](tb_protocols.sv) and [runner](run.py) |
 | Adaptive receive, 1-Wire wire traffic and concurrent SPI | [Reactive pin bench](../reactive/tests/tb_reactive.sv) |
 | Stock OneWire and DallasTemperature driver | [Simulated Arduino board](../reactive/tests/arduino/board.cpp) and [DallasTemperature peer](../experiments/third-read-fault/dallas_peer.cpp) |
@@ -50,7 +56,7 @@ Port the demo firmware to the candidate's ISA and preserve the same peer, wire v
 
 The I²C target, RC-5, USB, and reactive pin benches accept `REACTIVE_TOP` to select a compatible Tiny Tapeout top. Their default `write_reg` and `read_reg` tasks target the reactive host map. Define `DEMO_HOST_ADAPTER` as a quoted include path to supply those two tasks. They can translate each logical fixture access using `raw_write_reg` and `raw_read_reg` over the shared nibble handshake. The Arduino peer can use the same unchanged driver with a different DUT file list by setting `DEMO_RTL_FILELIST` for `build_peer.sh`. Define `DEMO_BOARD_ADAPTER` in the C++ flags to supply `Board::program` and `Board::read_register` in namespace `sensor_sim`. The supplied methods can use `write_register` and `read_raw_register` for actual host transactions.
 
-Register the command and pass evidence in `experiments/<name>/coverage.json`. Additional profiles in the same directory can use `coverage-*.json`. The evaluator discovers these files and accepts `--adapter FILE` for a profile outside those locations. Each command is an argument list run from the repo root. The keys under `passes` are the identifiers listed by `coverage.py --help`. Each pair is a regular expression and the exact expected match count. A manifest can add suites to an existing profile by matching its name. The runner rejects duplicate suite names and coverage rows within that profile. Unlisted cases remain `UNPORTED`.
+Register the command and pass evidence in `experiments/<name>/coverage.json`. Additional profiles in the same directory can use `coverage-*.json`. The evaluator also discovers `lead/coverage*.json` for the promoted design and accepts `--adapter FILE` for a profile outside those locations. Each command is an argument list run from the repo root. The keys under `passes` are the identifiers listed by `coverage.py --help`. Each pair is a regular expression and the exact expected match count. A manifest can add suites to an existing profile by matching its name. The runner rejects duplicate suite names and coverage rows within that profile. Unlisted cases remain `UNPORTED`.
 
 ```json
 {
