@@ -14,6 +14,14 @@ python3 evaluation/coverage.py reactive-sram shifter --case driver-faults --case
 
 The report goes to `build/protocol-coverage/results.md` and `results.json`, with a log per profile and suite. `PASS` means the fixture returned successfully and supplied the expected evidence for the row. `FAIL` means an attempted suite failed or its expected evidence was incomplete. `UNPORTED` means the profile has no equivalent implementation of that scenario in this evaluation. The runner exits nonzero for `FAIL`. UART, SPI controller, I²C controller, and the reactive demos use 30 MHz and 60 MHz core settings. The USB reply fixture uses 60 MHz and three peer rate offsets. These coverage rows describe simulation. Routed builds and silicon measurements have separate evidence.
 
+### Resident with active host polling
+
+The [separate coverage table](../lead/README.md#shared-demo-coverage) tracks
+partial ports. Run `evaluation/hdl bash lead/rc5.sh` and
+`evaluation/hdl bash lead/dual_rate.sh` with the image above. These tests reuse
+the shared peer inputs. They rely on host processing during reception and
+therefore have a different service requirement from the autonomous rows below.
+
 ## Recorded results
 
 | Scenario | PIO | Timer/shifter | PRU | Reactive portable and IHP SRAM | Resident SPI profiles, both host formats |
