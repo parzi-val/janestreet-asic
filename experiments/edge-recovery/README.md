@@ -1,5 +1,7 @@
 # Edge-aligned receive sampler
 
+This is a standalone timing experiment. Its NRZI and Manchester tests are independent of the [Resident Lookahead](../../lead/README.md) protocol results.
+
 This receiver moves bit timing into a small configurable datapath. It synchronizes a digital differential pair and emits a sampled symbol at the center of each configured interval. With alignment enabled, each J↔K transition restarts the sample timer. Firmware can consume the strobes and implement framing, addressing, or checksums. The same datapath can run with a free-running timer for comparison.
 
 Configure the idle polarity, symbol period, and delimiter limits while disabled. The symbol period is in core clocks and supports 2–255. The 1–255 clock delimiter limits define the accepted duration of a both-low symbol before return to idle. A both-high symbol during a frame raises an error. The delimiter counter retains an overflow state past 255 cycles. The block rearms when the pair settles to idle.

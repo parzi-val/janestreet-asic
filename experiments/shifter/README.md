@@ -1,5 +1,7 @@
 # Configurable hardware shifter
 
+Original candidate and the transfer engine used by [Reactive](../../reactive/README.md). [Resident Lookahead](../../lead/README.md) is the current lead. [Compare the architectures](../../README.md#all-candidates).
+
 The supervisor loads a transfer into a shared timer and shift engine. The engine launches and samples cells, handles optional framing, and transfers bytes through independent four-entry TX and RX FIFOs. It can shift up to 4096 words per instruction. The supervisor handles pin-level transitions such as START, STOP, and chip select, plus branches on sampled tails.
 
 Each cell has a first interval at the idle clock level and a second interval at the active level. The engine launches the output bit before the first interval or at the leading transition. It samples the configured input at the leading or trailing transition. Clock feedback can hold the second interval until the synchronized pad reaches the active level. A word can contain 1–8 data bits, a constant prefix that can qualify the start, and a constant tail with an independent expected receive level. Clock and data pins have independent output enables and push-pull or open-drain settings. The GPIO samples are synchronized by the shared top.

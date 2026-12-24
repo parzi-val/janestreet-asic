@@ -1,5 +1,7 @@
 # Low-speed USB IN-to-NAK experiment
 
+This transaction runs on [Reactive](../../reactive/README.md). USB is outside the [current lead’s verified protocols](../../README.md#what-we-have-verified). See also the [receiver timing experiment](../edge-recovery/README.md).
+
 The existing reactive and shifter engines exchange one low-speed USB transaction in pin-level simulation at 60 MHz. Two firmware images fit in 121 of 256 reactive words and 32 of 32 shifter words. The test uploads both through the standard host link and then sends packets on the protocol pins.
 
 GPIO 0 is D− and GPIO 1 is D+. The reaction engine receives SYNC, decodes NRZI and bit stuffing, and validates the IN PID, frame length, EOP, and CRC5. Address 0 endpoint 0 gets a NAK. A valid token for another address or endpoint stays silent. The reaction engine pulses GPIO 2 to start the shifter, which observes the pulse through the pad input and the existing synchronizer. A pull-down holds the trigger low when released. The shifter drives both data pins together, emits SYNC and NAK, drives two bits of SE0 followed by one bit of J, then releases both pins. [USB 2.0 Specification, §§7.1.7–7.1.18 and 8.3–8.5](https://www.usb.org/document-library/usb-20-specification)

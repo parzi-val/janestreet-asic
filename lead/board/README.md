@@ -1,4 +1,6 @@
-# Resident response tables and board demos
+# Resident Lookahead board guide
+
+This guide covers the current lead. The [design guide](https://github.com/parzi-val/janestreet-asic/tree/main/lead) explains the lane registers and the [repository overview](https://github.com/parzi-val/janestreet-asic#all-candidates) compares the candidates. Use the single-board CRC demo first. The remaining demos use an external peer.
 
 The [60 MHz, 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) at `d3fda0b111ee63836764143c7fa8600b219d2308` supports both autonomous response tables and four-beat FIFO exchange. It passed all ten Tiny Tapeout prechecks. A fresh export with the layout workflow’s seven-sink setting matched the archived RTL, configuration, metadata and project docs byte for byte. Inside the extracted package run `shasum -a 256 -c SHA256SUMS` to verify the files.
 
@@ -22,7 +24,7 @@ Use a v3 Tiny Tapeout board with an RP2350B and a Resident DUT. Use Tiny Tapeout
 For a checkout, generate the same firmware data that ships in the archive.
 
 ```sh
-python3 experiments/resident-pin-rules/board/generate_demos.py resident_data.py
+python3 lead/board/generate_demos.py resident_data.py
 ```
 
 Copy `resident_host.py`, `resident_frames.py`, `resident_demos.py` and `resident_data.py` to the Tiny Tapeout board with `mpremote`. For the two-board trials only, copy `resident_peer.py` and the same `resident_data.py` to a separate MicroPython Pico. Connect a common ground and use 3.3 V GPIO. Choose the SPI or I²C harness below before applying power because the two fixtures share pins.
@@ -98,7 +100,7 @@ For continuous throughput, capture CS, SCK, request and ACK together. Verify tha
 
 ## Reproduce the simulation and archive
 
-Use Icarus Verilog on PATH. From a checkout of main, download the four named artifacts of run 51410978341 into separate directories under `build/artifacts`. Supply the standard-cell Verilog directory from the IHP PDK revision in the submission and MicroPython v1.24.1's `ports/rp2/modules/rp2.py`. The replay script checks the assembler hash. For the exact archived project docs, export the source from the pinned layout commit in its own checkout.
+Use Icarus Verilog on PATH. From a checkout of `main`, download the four named artifacts of run 51410978341 into separate directories under `build/artifacts`. Supply the standard-cell Verilog directory from the IHP PDK revision in the submission and MicroPython v1.24.1's `ports/rp2/modules/rp2.py`. The replay script checks the assembler hash. For the exact archived project docs, export the source from the pinned layout commit in its own checkout.
 
 ```sh
 # In the layout checkout at d3fda0b
@@ -116,7 +118,7 @@ p.write_text(json.dumps(config, indent=2) + "\n")
 PYTHON
 
 # In the main checkout
-exp=experiments/resident-pin-rules
+exp=lead
 artifacts=build/artifacts
 net=$artifacts/tt_submission/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v
 cells=/path/to/pdk-cells

@@ -1,5 +1,7 @@
 # Firmware holdout — Philips RC-5
 
+This holdout tests the [Reactive architecture](../README.md). The current [Resident Lookahead](../../lead/README.md) has a separate pin suite. RC-5 is outside its verified coverage.
+
 The reactive engine receives the active-low digital envelope from an infrared demodulator on GPIO 6. RC-5 uses a 36 kHz carrier and 889 µs nominal half-symbols. A carrier burst in the first half of a symbol encodes zero, and a burst in the second half encodes one. [Philips SAA3010 specification, Figures 4–5](https://handsontec.com/pdf_files/SAA3010.pdf#page=7) · [STMicroelectronics AN4834, section 1.1](https://www.st.com/resource/en/application_note/an4834-implementation-of-transmitters-and-receivers-for-infrared-remote-control-protocols-with-stm32cube-stmicroelectronics.pdf#page=6) · [Vishay TSOP382/384 datasheet, Figure 1](https://www.vishay.com/docs/82491/tsop382.pdf#page=3)
 
 The firmware waits for an idle interval, finds the falling midpoint of the mandatory start bit, and checks the following 13 Manchester transitions. Every detected midpoint anchors the timing of the next symbol. The firmware divides long timer waits into 444 µs steps to respect the 16-bit timer's signed deadline range at a 60 MHz core clock.

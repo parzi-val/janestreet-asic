@@ -1,11 +1,27 @@
 # Experiments
 
-The original prototypes are the [dual PIO engines](pio/README.md), the [PRU-style core](pru/README.md), and the [timer and shifter](shifter/README.md). The reactive design incorporates the shifter. [Resident pin rules](resident-pin-rules/README.md) explore fast edge handling and SPI target streaming.
+**[Resident Lookahead](../lead/README.md) is the current lead.** Its source, tests and board demo live together under `lead/`. [Reactive](../reactive/README.md) remains the reference for the extended driver and recovery demos. See the [candidate comparison](../README.md#all-candidates) for the full design history.
 
-The reactive demos include [repeatable 1-Wire faults and retries](third-read-fault/README.md), a [concurrent I²C target and SPI workload](i2c-sensor-target/README.md), and a [low-speed USB IN-to-NAK reply](usb-ls-in-nak/README.md).
+## Original architectures
 
-[Edge-aligned receive sampling](edge-recovery/README.md) tests a programmable timing block against NRZI and Manchester streams.
+| Design | Question it explores |
+|---|---|
+| [Dual PIO](pio/README.md) | Can one lane keep precise timing while another waits for input? |
+| [PRU-style core](pru/README.md) | How much protocol behavior can one small programmable processor handle? |
+| [Timer and shifter](shifter/README.md) | How much logic can dedicated transfer hardware save? |
 
-Start each new direction on a fresh branch from `main`. Keep its firmware, test fixtures, and short write-up under `experiments/<name>/`. Commit changes locally as each testable piece is ready.
+## Protocol and timing experiments
 
-The current submission candidate lives under [`reactive/`](../reactive/README.md). Use the [shared coverage runner](../evaluation/README.md) to compare an experiment against its baseline and demos. At submission time, use a root `final/` package for the selected source revision, signed-off layout, and matching reports.
+| Experiment | Runs on | Scope |
+|---|---|---|
+| [Repeatable 1-Wire faults](third-read-fault/README.md) | Reactive | Bad checksums, silence and driver retries |
+| [I²C temperature target](i2c-sensor-target/README.md) | Reactive | MCP9808 driver, injected NACK and concurrent SPI |
+| [Low-speed USB reply](usb-ls-in-nak/README.md) | Reactive | One IN-to-NAK transaction and malformed inputs |
+| [Edge-aligned sampling](edge-recovery/README.md) | Standalone block | Timing drift in NRZI and Manchester streams |
+| [RC-5 holdout](../reactive/holdout/README.md) | Reactive | A new firmware task after the instruction set was frozen |
+
+## Starting a direction
+
+Branch from `main`. Keep the source, examples, fixtures and README together in `experiments/<name>/`. Use the [shared coverage runner](../evaluation/README.md) when a comparable fixture exists. Record the clock, role, test limits and whether each result came from RTL, mapped gates, a routed layout or hardware.
+
+The current lead is a working selection. A future `final/` package will hold the chosen submission revision, matching layout and verification reports.

@@ -1,6 +1,26 @@
-# Resident pin-event rules
+# Resident Lookahead
 
-Two programmable lanes observe synchronized GPIO edges and timer expiry. Each lane has eight resident rules that match its current state and event. A hit applies its action and updates state at the next clock edge. A miss goes to a shared single-port SRAM through a round-robin arbiter. Resident hits in the other lane keep executing while the lookup is in flight. The prototype selects one input and one output per lane. Lane 0 owns GPIOs 0–3 for output and lane 1 owns GPIOs 4–7.
+**Current lead** · [All candidates](../README.md#all-candidates) · [Host programming](#host-programming) · [Board demo](board/README.md) · [Layout results](#recommended-seven-sink-layout-at-60-mhz)
+
+## Design philosophy
+
+Keep time-critical replies on the chip. The host chooses the program, pin assignments and reply data. The lanes handle individual clock edges. For a command with a predictable reply, lookahead fetches the two remaining possibilities together after the seventh bit. For arbitrary payloads, use the queues and let the host service both directions in one exchange.
+
+## Source guide
+
+| Path | Role |
+|---|---|
+| [rtl/](rtl/) | Two lanes, shared SRAM arbitration and serial actions |
+| [lookahead_program.py](lookahead_program.py) | Compile a 256-byte response table or running CRC into host writes |
+| [run.py](run.py) and [tb_rules.sv](tb_rules.sv) | Exercise pin timing, collisions, protocols and host transactions |
+| [board/](board/README.md) | MicroPython loader, RP2350B demos and package verification |
+| [compare_spi.py](compare_spi.py) and [clock_wires.py](clock_wires.py) | Compare matched SPI traffic and extracted clock loads |
+
+Run commands from the repository root. The [quick start](../README.md#run-the-lead) covers both memory models.
+
+## Pin-event rules
+
+Two programmable lanes observe synchronized GPIO edges and timer expiry. Each lane has eight resident rules that match its current state and event. A hit applies its action and updates state at the next clock edge. A miss goes to a shared single-port SRAM through a round-robin arbiter. Resident hits in the other lane keep executing while the lookup is in flight. The design selects one input and one output per lane. Lane 0 owns GPIOs 0–3 for output and lane 1 owns GPIOs 4–7.
 
 An edge takes priority when it coincides with a timer expiry. A lane with an outstanding miss counts any subsequent event as dropped, including events on the retirement clock. The lane resumes with the returned state. Program each reachable SRAM miss before starting. The SRAM data and resident rule payloads survive logic reset only when the chip remains powered. Reset clears rule valid bits and releases both outputs.
 
@@ -20,6 +40,8 @@ The matched 32-byte switching test below was also repeated on the buffered netli
 
 ## Autonomous response tables
 
+### Earlier layouts
+
 The [response-table layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589) at `ce088eb` passed all ten Tiny Tapeout prechecks and all eight routed table tests, including simultaneous lookups. Its timing and occupied cell area compare as follows. Each layout fits the same 8×4 tile allocation with one SRAM.
 
 | Layout | Cells + SRAM | Setup slack | Hold slack | Fanout / capacitance / slew violations |
@@ -28,7 +50,9 @@ The [response-table layout](https://github.com/parzi-val/janestreet-asic/actions
 | [Four-beat FIFO](https://github.com/parzi-val/janestreet-asic/actions/runs/51294723529) | 0.164764 mm² | +6.085 ns | +0.113 ns | 85 / 6 / 9 |
 | FIFO and response tables | 0.174600 mm² | +5.877 ns | +0.108 ns | 88 / 6 / 0 |
 
-The table layout adds 5.97% occupied cell area over FIFO. LVS matched and final routing and antenna error counts were zero. Both rails were connected in the final IR report after stripe extension. The six over-limit capacitances at the fast corner are SRAM output pins. The [release branch](https://github.com/parzi-val/janestreet-asic/tree/release/resident-lookahead/experiments/resident-pin-rules/board) includes the RP2350B CRC demo and replay instructions. Board timing remains unmeasured.
+The table layout adds 5.97% occupied cell area over FIFO. LVS matched and final routing and antenna error counts were zero. Both rails were connected in the final IR report after stripe extension. The six over-limit capacitances at the fast corner are SRAM output pins. The [board guide](board/README.md) includes the RP2350B CRC demo and replay instructions. Board timing remains unmeasured.
+
+### How lookahead works
 
 Resident can answer byte commands with a host-loaded 256-byte table or compute a running CRC. Both lanes can do this simultaneously using the existing 256 × 16 single-port SRAM. The first reply in each chip-select interval is a seed. Each subsequent byte returns the result of the preceding command. The SPI host can keep clocking with the programming link idle.
 
@@ -44,9 +68,9 @@ Configure bit 12 of register 5 to enable lookup, bit 13 for feedback and bits 23
 With both lanes stopped, load the generated register writes, then write 1 to register 0 or 0x10 to start lane 0 or 1. Each new program replaces the selected lane’s previous SRAM content. Lane 0 uses SCK, MISO, MOSI and active-low CS on GPIO 0 through 3. Lane 1 uses GPIO 4 through 7 in the same order.
 
 ```sh
-python3 experiments/resident-pin-rules/lookahead_program.py --crc8 --mode 0
-python3 experiments/resident-pin-rules/lookahead_program.py --table responses.bin --seed 0x96 --lane 1
-python3 experiments/resident-pin-rules/run.py --native --fifo-exchange --lookahead
+python3 lead/lookahead_program.py --crc8 --mode 0
+python3 lead/lookahead_program.py --table responses.bin --seed 0x96 --lane 1
+python3 lead/run.py --native --fifo-exchange --lookahead
 ```
 
 The binary table contains one byte per index from 0 to 255. Send the ASCII bytes of `123456789` followed by one dummy byte with CS held low. With the CRC program the tenth reply is 0xf4. The dummy byte also updates the running CRC. Release CS to reset the accumulator.
@@ -55,7 +79,7 @@ The portable and IHP SRAM models passed 266 continuous bytes at 7.5 MHz in all f
 
 ## Host programming
 
-Use the [shared nibble handshake](../../shared/host.md). Lane 0 uses base `0x00` and lane 1 uses `0x10`.
+Use the [shared nibble handshake](../shared/host.md). Lane 0 uses base `0x00` and lane 1 uses `0x10`.
 
 | Offset | Value |
 |---|---|
@@ -89,11 +113,13 @@ Framed transmit advances one symbol on each timeout. A loaded rule reloads the t
 
 ## Results
 
+These early measurements compare the original rule engine against Reactive. For the current implementation, use the [seven-sink layout](#recommended-seven-sink-layout-at-60-mhz).
+
 The portable RTL, IHP SRAM-backed RTL, and zero-delay mapped netlist passed the collision test at all 16 arrival phases. The lane 0 edge won against a coincident timeout, and the following edge acted on the new state one clock later. Lane 1 completed its outstanding SRAM lookup during that sequence. A separate test forced two simultaneous SRAM misses, verified their retirement order and destination, and observed one explicit same-lane drop.
 
-The comparison sends the same 128 pulse-width-coded bits to both designs at 60 MHz. Each bit occupies `2 × half + 1` clocks. A trial passes when every output edge is present and each bit's width and cadence match the input. The incumbent uses its reactive engine with the shifter idle. The comparison maps both full tops with the same cell library and one 256 × 16 SRAM each.
+The comparison sends the same 128 pulse-width-coded bits to both designs at 60 MHz. Each bit occupies `2 × half + 1` clocks. A trial passes when every output edge is present and each bit's width and cadence match the input. Reactive uses its reactive engine with the shifter idle. The comparison maps both full tops with the same cell library and one 256 × 16 SRAM each.
 
-| Measurement | Resident rules | Incumbent |
+| Measurement | Resident rules | Reactive |
 |---|---:|---:|
 | Fastest error-free pulse stream in the sweep | 20.000 Mb/s | 4.615 Mb/s |
 | First raw input edge to output at the matched rate | 41.664 ns | 74.996 ns |
@@ -102,14 +128,14 @@ The comparison sends the same 128 pulse-width-coded bits to both designs at 60 M
 | SRAM output bit transitions at the matched rate | 0 | 2,048 |
 | Worst pre-layout max-delay slack at 60 MHz | +7.122 ns | −0.676 ns |
 
-The table records the original pin-rule prototype before the serial actions were added. The matched rate is 60 MHz divided by 17 clocks per bit, about 3.53 Mb/s. Transition counts cover the same active trace window and count each aliased net once. They give a switching proxy for this workload. Power, clock-tree activity, wires, and internal SRAM switching require a physical analysis. The incumbent's extracted post-route timing and protocol regressions are in the [verified GitHub build](https://github.com/parzi-val/janestreet-asic/actions/runs/49086478177).
+The table records the original pin-rule prototype before the serial actions were added. The matched rate is 60 MHz divided by 17 clocks per bit, about 3.53 Mb/s. Transition counts cover the same active trace window and count each aliased net once. They give a switching proxy for this workload. Power, clock-tree activity, wires, and internal SRAM switching require a physical analysis. Reactive’s extracted post-route timing and protocol regressions are in the [verified GitHub build](https://github.com/parzi-val/janestreet-asic/actions/runs/49086478177).
 
 ## SPI target
 
 Two loaded rules select which clock edge captures MOSI and which edge emits MISO. SCK, MISO, MOSI, and active-low select are on GPIOs 0–3, respectively. GPIOs 4–7 remain available for the second lane. Generate the mode 0 register writes with the following command.
 
 ```sh
-python3 experiments/resident-pin-rules/spi_program.py 0
+python3 lead/spi_program.py 0
 ```
 
 Load these pairs while stopped, preload TX via register `0x06`, and start lane 0 via `0x00`. The pin bench loads the same program generator's output for modes 0–3. Each run covers 16 clock-arrival phases, full-duplex four-byte transfers, a partial-byte abort, FIFO faults, and a simultaneous lane 1 SRAM lookup. All modes passed in portable RTL, SRAM-backed RTL, and mapped functional simulation.
@@ -125,14 +151,14 @@ A separate continuous test transferred 32 bytes in both directions at 4.29 MHz w
 
 ### Byte-sized host frames
 
-The optional [byte opcodes](../../shared/host.md#optional-byte-transfers) shorten FIFO reads and writes. Full-width frames continue to carry configuration and status. The shared bench runs the original 4.29 MHz stream and a 7.5 MHz stream with byte access on the same build, both as 32-byte full-duplex trials with 5 ns of delay on each pin path. It also checks an interrupted write, zero extension of a full byte write, and UART echo with full-width status and byte-sized FIFO transfers.
+The optional [byte opcodes](../shared/host.md#optional-byte-transfers) shorten FIFO reads and writes. Full-width frames continue to carry configuration and status. The shared bench runs the original 4.29 MHz stream and a 7.5 MHz stream with byte access on the same build, both as 32-byte full-duplex trials with 5 ns of delay on each pin path. It also checks an interrupted write, zero extension of a full byte write, and UART echo with full-width status and byte-sized FIFO transfers.
 
 Both memory models and the IHP-mapped netlist passed all four modes at both rates, the existing concurrent demos, and 115200-baud UART echo with byte-sized FIFO access. The simulated byte read/refill pair took 0.833 µs, compared with 1.833 µs for the full-width pair. The mapped cell and SRAM estimate was 0.121526 mm².
 
 At the matched 4.29 MHz mode-0 setting, the same mapped chip model recorded 150,448 cell-output transitions with byte frames and 186,539 with full-width frames during the selected 32-byte transfer. This is a zero-delay switching proxy. [Layout and routed replay workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/51137726708)
 
 ```sh
-python3 experiments/resident-pin-rules/run.py --short-host
+python3 lead/run.py --short-host
 python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames
 ```
 
@@ -166,11 +192,11 @@ Yosys 0.72 and ABC used the same typical CMOS5L libraries, 16.667 ns target and 
 Run the exchange suite or stage the experiment for hardening from the repository root.
 
 ```sh
-python3 experiments/resident-pin-rules/run.py --native --fifo-exchange
+python3 lead/run.py --native --fifo-exchange
 python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange
 ```
 
-For a synthesized build, add `--netlist PATH --cell-models DIR` to the first command. To compare both service methods on one mapped chip, run `board/replay_board.py NETLIST CELL_MODELS OUTPUT --top tt_um_js_protocol_emulator` with and without `--exchange` using separate output directories. The baseline records a 7.5 MHz MISO mismatch as a diagnostic. Exchange mode requires both rates to pass. [Host protocol](../../shared/host.md#optional-resident-fifo-exchange) · [Board setup](board/README.md)
+For a synthesized build, add `--netlist PATH --cell-models DIR` to the first command. To compare both service methods on one mapped chip, run `python3 lead/board/replay_board.py NETLIST CELL_MODELS OUTPUT --top tt_um_js_protocol_emulator` with and without `--exchange` using separate output directories. The baseline records a 7.5 MHz MISO mismatch as a diagnostic. Exchange mode requires both rates to pass. [Host protocol](../shared/host.md#optional-resident-fifo-exchange) · [Board setup](board/README.md)
 
 ## UART, I²C, and 1-Wire demos
 
@@ -190,8 +216,8 @@ The four 1-Wire trials measured a presence delay of 18.340–20.374 µs and a pu
 Generate the two lane programs with `concurrent_program.py`. This script and the protocol generators are included in the Tiny Tapeout export under `tools/`.
 
 ```sh
-python3 experiments/resident-pin-rules/concurrent_program.py uart-echo --baud 115200
-python3 experiments/resident-pin-rules/concurrent_program.py i2c-uart --address 0x42 --value 0xa7 --data 4200a5ff
+python3 lead/concurrent_program.py uart-echo --baud 115200
+python3 lead/concurrent_program.py i2c-uart --address 0x42 --value 0xa7 --data 4200a5ff
 ```
 
 Load each register list and write `1` to lane start registers `0x00` and `0x10`. Hold GPIO7 high to qualify UART. For echo, GPIO0 receives and GPIO4 transmits. Call `service_echo(read_register, write_register)` from the board host while both lanes run. Each successful call relays one byte between the two FIFOs over the shared nibble link.
@@ -216,18 +242,20 @@ The packaged netlist passed the same zero-delay collision, pulse-stream, UART re
 
 ## Reproduce
 
+For the current lead, run `python3 lead/run.py --fifo-exchange --lookahead`. The commands below reproduce earlier host formats and mapped comparisons.
+
 From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
 
 ```sh
-python3 experiments/resident-pin-rules/run.py
-python3 experiments/resident-pin-rules/run.py --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
-python3 experiments/resident-pin-rules/run.py --short-host --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+python3 lead/run.py
+python3 lead/run.py --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
+python3 lead/run.py --short-host --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
 ```
 
 Use the submission artifact's Verilog and its PDK revision to replay the same pin tests on a routed build.
 
 ```sh
-python3 experiments/resident-pin-rules/run.py \
+python3 lead/run.py \
   --netlist tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
   --pdk-libs /path/to/ihp-sg13cmos5l/libs.ref
 ```
@@ -241,7 +269,7 @@ The runner uses the two pinned SRAM functional models from protocol CI, and writ
 Use the response-table [routed netlist](https://github.com/parzi-val/janestreet-asic/actions/runs/51295827589), its standard-cell models and Icarus Verilog. Both modes run on the same chip. The 32 commands are distinct, so the table can reproduce the FIFO reply sequence with a seed and one entry per preceding command. Only FIFO mode also delivers the received bytes to the host.
 
 ```sh
-python3 experiments/resident-pin-rules/compare_spi.py \
+python3 lead/compare_spi.py \
   /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
   /path/to/pdk-cells build/spi-comparison
 ```
@@ -270,7 +298,7 @@ The SPI column records 32-byte streams in zero-delay simulations of the delivere
 
 Both resident-rule SPI revisions passed the target streaming fixture in all four modes with portable and SRAM-backed storage. The full-width host sustained 4.29 MHz and the byte-frame host sustained 7.5 MHz. Both ran at a 60 MHz core clock, with a modeled 10 ns round trip on the SPI pins. The archived pulse-only revision at `578db4d` also passed the 20 Mb/s pulse sweep and the resident-rule and SRAM collision checks in both RTL models.
 
-These archived coverage rows predate the integrated pin suite above. [Coverage matrix](../../evaluation/README.md#recorded-results)
+These archived coverage rows predate the integrated pin suite above. [Coverage matrix](../evaluation/README.md#recorded-results)
 
 ## Where the switching increase comes from
 
@@ -288,7 +316,7 @@ Moving from four to seven sinks removes 94 clock buffers while adding 92 dummy l
 After running `compare_spi.py`, supply the matching routed Verilog and nominal SPEF from the same submission. The script checks the netlist hash, named buffer count, measurement window and SPEF coverage. Clock classification uses OpenROAD's `clkbuf_` and the custom `resident_clock_` instance prefixes.
 
 ```sh
-python3 experiments/resident-pin-rules/clock_wires.py \
+python3 lead/clock_wires.py \
   /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
   /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.nom.spef \
   build/spi-comparison/counts.json

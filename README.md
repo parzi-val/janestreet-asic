@@ -1,79 +1,83 @@
-# Jane Street protocol emulator prototypes
+# Jane Street ASIC protocol emulator
 
-A multi-agent system implemented the original candidates independently. Each candidate has writable on-chip program memory, a Python assembler, protocol firmware, and a common [Tiny Tapeout host link](shared/host.md).
+**Current lead · [Resident Lookahead](lead/README.md)**
 
-## Original three-way comparison
+Resident Lookahead is a reprogrammable chip for emulating digital protocols. A host loads rules and data after reset. Two independent lanes then respond to pin changes and timers, even while the host is busy.
 
-The **timer and shifter** led the initial comparison. It passed the same baseline as the other designs in 45% of the PRU's mapped cell area. Its firmware configures pin routing, clock and sample phases, electrical mode, bit order, and framing. An independent two-word framed link on GPIOs 5–7 exercised those controls outside the UART, SPI, and I²C fixtures.
+[Design and register map](lead/README.md) · [Board demo](lead/board/README.md) · [Verified layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) · [All candidates](#all-candidates) · [Project structure](#project-structure)
 
-| Rank | Candidate | IHP cell area | Slow-corner slack at 60 MHz | Four-byte SPI at 60 MHz |
-|---|---|---:|---:|---|
-| 1 | [Timer and shifter](experiments/shifter/README.md) | 0.071 mm² | +3.597 ns | 387 cycles at the common 5 MHz setting. Gapless 10 MHz also passed. |
-| 2 | [Single PRU-style core](experiments/pru/README.md) | 0.157 mm² | +4.566 ns | 388 cycles with six clocks per half-period in all four modes. |
-| 3 | [Dual PIO engines](experiments/pio/README.md) | 0.291 mm² | −9.394 ns | 411 cycles with six to eleven clocks between adjacent edges. |
+## Why Resident Lookahead leads
 
-Area is the sum of mapped IHP standard cells including the host wrapper. The timing estimates use OpenSTA with ideal clocks, no routed wire parasitics, and a 16.667 ns period. The dual PIO result includes a high-fanout synchronized reset path. Placement, clock and reset tree implementation, routing, and extracted timing can change these results.
+The design starts with a practical question. If a controller keeps sending bytes without a pause, how much of the reply can the chip prepare before the next byte arrives?
 
-- **Shared checks.** All 108 runs passed across 30 MHz and 60 MHz firmware settings, RTL and zero-delay mapped gates. Each candidate passed UART TX and RX, SPI modes 0–3 with full-duplex payload checking, an I²C combined read with clock stretching, an address NACK, and a separate firmware-only extension. Test data entered through the normal host link. The bench observes the external GPIO pins.
-- **Shifter performance.** All four modes passed a four-byte SPI burst at 10 MHz with a 60 MHz core on RTL and mapped gates. At 15 MHz the clock toggled, but received bytes were wrong with the modeled peer and two-stage input synchronizer. The test preloaded four TX bytes. The shifter's separate tests streamed 12 bytes with a concurrently serviced register interface, verified FIFO faults, and verified host STOP during a stuck SCL wait. The design has no autonomous wait timeout.
-- **PRU flexibility.** The single CPU handled a new edge-triggered 12-cycle pulse program using its GPIO, branch, and wait instructions. Tested pin-to-pin response was 4.1–5.9 core periods over eight arrival phases. The SPI firmware fits in 84 of 96 words and keeps the wire clock continuous across the four prequeued bytes. I²C firmware provides a bounded stretch timeout.
-- **PIO concurrency.** The same pulse workload held 3.1–3.9 core periods from the input edge to the output transition while the other lane was blocked on an empty FIFO. The blocked lane resumed correctly when given a byte. The candidate is the option to pursue if simultaneous protocol timing or armed edge response is the main demo. The staged PIO project uses 30 MHz as its initial physical target.
+1. **Keep common decisions close to the pins.** Each lane holds eight rules for the events it expects most often. A matching rule can update the output on the next core clock. Both lanes can act at once.
+2. **Use the last bit to choose a reply.** After seven SPI bits, only two possible command bytes remain. The chip fetches both replies in one 16-bit memory read. The last bit selects the reply for the following byte. The same table can compute a running CRC when the previous result feeds back into the lookup.
+3. **Give the host a choice.** Use the table for predictable replies or the FIFO queues for arbitrary two-way data. On the same 32-byte test, the table needed zero live host transfers and the FIFO needed 132. Each transfer is one request and acknowledgment on the programming link. A full table costs 1,540 transfers to load, so short jobs can favor the FIFO.
 
-The Tiny Tapeout support tool accepted all three 8×4 configurations and their top-level ports. The mapped-gate simulations use the IHP logical models with a local zero-delay alias for timing-check outputs that Icarus does not drive. The three-way comparison covers pre-layout behavior. The original shifter also has a [routed 60 MHz layout and verification report](docs/shifter-signoff.md).
+The key tradeoff is flexibility. A table consumes half of the shared SRAM per lane, bypasses that lane’s queues and requires its pin actions to fit in eight rules. Reactive still has the broadest [shared demo coverage](evaluation/README.md#recorded-results). We chose Resident for its predictable response time, simultaneous operation and verified physical implementation. The final submission is still open.
 
-## Current lead
+## What we have verified
 
-[Resident Lookahead](experiments/resident-pin-rules/README.md) has two programmable lanes sharing one SRAM. A lane can stream arbitrary data through FIFOs or use a programmable table to answer SPI commands and calculate a running CRC. The [60 MHz layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten Tiny Tapeout prechecks. Functional routed tests passed 266 continuous bytes at 7.5 MHz without host service. The buffered layout cleared all reported fanout, capacitance and slew violations at three corners. Physical board measurements are pending. See the [single-board demo](experiments/resident-pin-rules/board/README.md).
+| Check | Resident Lookahead result |
+|---|---|
+| Physical layout | IHP CMOS5L, 8×4 Tiny Tapeout tiles, one 256 × 16 SRAM, 0.180557 mm² of cells and SRAM |
+| Timing at 60 MHz | Worst setup margin +5.982 ns and hold margin +0.106 ns across three corners |
+| Physical checks | All ten Tiny Tapeout prechecks passed. Zero fanout, capacitance and slew violations. Both power rails connected |
+| SPI target | All four modes at 7.5 MHz. A continuous 266-byte burst ran without host service while the other lane used SRAM |
+| Concurrent operation | Addressed I²C reads at 100 and 400 kHz during 115,200 baud UART transmission |
+| Other pin tests | UART receive, transmit and echo, 1-Wire reset and presence, and a 20 Mb/s pulse stream |
 
-## Reactive candidate
+These results come from layout reports and simulation. **Physical board measurements are pending.** The current lead’s demos cover SPI and I²C target operation. Controller roles, low-speed USB and Ethernet are outside its verified scope.
 
-The [reactive candidate](reactive/README.md) keeps the shifter and adds a programmable edge and deadline engine. It can run a timing-sensitive target on separate GPIOs while the shifter handles a steady transfer. Its serial example reacquires bit timing after a rate change, rejects malformed and corrupt frames, and reports gaps in verified packet sequence numbers. The 1-Wire example lets an unchanged driver exercise both a nominal DS18B20 transaction and a deliberately wrong checksum.
+## All candidates
 
-## Compare protocol and demo coverage
+The five architecture families below are available on `main`. A multi-agent system developed the original three prototypes independently. The [original comparison](docs/original-comparison.md) records their area, timing and protocol results.
 
-Run `python3 evaluation/coverage.py` after building the HDL image. It runs the common UART, SPI and I²C cases and the available extended demo fixtures. To evaluate a new design, register its firmware port and reuse the same protocol peer and checks. Results distinguish a passing test, a failed attempt, and a fixture awaiting a firmware port. [Coverage runner and adapters](evaluation/README.md)
+| Candidate | Approach | What to explore |
+|---|---|---|
+| **[Resident Lookahead](lead/README.md)** | Two event-driven lanes with local rules and shared SRAM | Current lead. Autonomous replies, running CRC and concurrent targets |
+| [Reactive](reactive/README.md) | Timer and shifter plus a programmable edge and deadline engine | Previous lead. Adaptive serial recovery, driver faults, RC-5 and scoped USB replies |
+| [Timer and shifter](experiments/shifter/README.md) | A programmable supervisor delegates timed transfers to dedicated hardware | Compact baseline with fast SPI controller bursts |
+| [PRU-style core](experiments/pru/README.md) | One processor executes a 16-bit instruction stream | Firmware-defined timing, branching and fault handling |
+| [Dual PIO](experiments/pio/README.md) | Two independently programmed GPIO engines | Concurrent transfers and independent pin timing |
 
-## Reproduce
+Resident evolved through [pin rules](lead/README.md#results), [SPI streaming](lead/README.md#spi-target), byte-sized host frames, four-beat FIFO exchange and [autonomous response tables](lead/README.md#autonomous-response-tables). The [layout comparison](lead/README.md#where-the-switching-increase-comes-from) tracks physical revisions of the same architecture.
+
+Two additional hardware variants live on separate branches. [Resident Controller](https://github.com/parzi-val/janestreet-asic/tree/experiment/resident-controller) adds a selectable shifter for controller roles. [Reactive with edge recovery](https://github.com/parzi-val/janestreet-asic/tree/experiment/edge-recovery-usb) integrates an edge-aligned receiver for USB experiments. The [experiment index](experiments/README.md) lists individual demos and test blocks.
+
+## Project structure
+
+| Path | Contents |
+|---|---|
+| [`lead/`](lead/) | Resident Lookahead RTL, program generators, pin tests, activity analysis and board firmware |
+| [`experiments/`](experiments/) | Original cores, protocol demos, fault injection and receiver experiments |
+| [`reactive/`](reactive/) | Previous lead, its assembler, examples, driver tests and RC-5 holdout |
+| [`shared/`](shared/) | Tiny Tapeout wrapper and [host programming interface](shared/host.md) |
+| [`evaluation/`](evaluation/) | Shared fixtures, coverage reports, HDL image, Tiny Tapeout exporter and physical checks |
+| [`docs/`](docs/) | Historical comparisons, shifter sign-off and the earlier Reactive draft |
+| [`.github/workflows/`](.github/workflows/) | Protocol CI and separate Resident and Reactive layout flows |
+| `build/` | Generated logs, simulations and layouts, ignored by Git |
+
+## Run the lead
+
+From the repository root, build the HDL image once and run the full Resident suite against both memory models.
 
 ```sh
 docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
-python3 evaluation/run.py --mapped
+python3 lead/run.py --fifo-exchange --lookahead
 ```
 
-The runner uses Icarus Verilog, Yosys, and OpenSTA through Docker. For a local installation, pass `--hdl ''`. The default run uses both clock settings. The `--mapped` run downloads standard-cell Liberty and simulation files from a [pinned IHP Open PDK revision](https://github.com/IHP-GmbH/IHP-Open-PDK/tree/1deb10be0fc4dcf7e0e96db6dc8cf40b1f51b838) and leaves logs and mapped netlists in `build/evaluation/`. The SPI speed sweep uses `first 3` and `second 3` in a copy of each shifter SPI fixture for 10 MHz, or two clocks in each phase for 15 MHz. Load those assembled images into the same 60 MHz pin bench with `+trial=spi`, `+mode=<0–3>`, and `+program=<hex file>`.
+With Icarus Verilog on your PATH, add `--native` to the second command and skip the Docker build. The runner fetches pinned SRAM models. To see what the host programs, run `python3 lead/lookahead_program.py --crc8 --mode 0`. The [single-board demo](lead/board/README.md#single-board-crc-demonstration) sends `123456789` and checks for `0xf4` in the tenth reply.
+
+For a cross-design comparison, use `python3 evaluation/coverage.py` with the HDL image. The [coverage guide](evaluation/README.md) distinguishes shared fixtures from the lead’s dedicated tests.
+
+## Build and verify the layout
 
 ```sh
-experiments/pio/tests/run.sh
-HDL_RUNNER="$PWD/evaluation/hdl" bash experiments/pru/tests/run.sh
-make -C experiments/shifter test HDL=../../evaluation/hdl
-make -C experiments/shifter test HDL=../../evaluation/hdl CLOCK_HZ=30000000
+python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames \
+  --fifo-exchange --repair --author 'Your name' --output build/resident-lookahead
 ```
 
-## Continuous integration
+This stages a project in a new directory. The exporter keeps the ID `resident-pin-rules` so existing netlists and board tools keep working. The [Resident workflow](.github/workflows/resident-electrical.yml) runs hardening, electrical checks, Tiny Tapeout precheck and routed replay when started manually. The [board guide](lead/board/README.md#reproduce-the-simulation-and-archive) explains how to reproduce the pinned package.
 
-The [Protocol tests workflow](.github/workflows/protocol-ci.yml) runs on pull requests and pushes to `main`. It exercises the shared shifter and reactive pin suites, RC-5, and the stock OneWire driver at 30 and 60 MHz with both program stores. The SRAM job fetches the two functional models from the PDK revision used for the routed layout.
-
-After building the HDL image, run the same commands locally.
-
-```sh
-bash evaluation/run_ci.sh portable
-bash evaluation/run_ci.sh sram
-```
-
-The workflow uploads the command logs.
-
-The [Tiny Tapeout GDS workflow](.github/workflows/tinytapeout-gds.yml) stages the 8×4 reactive SRAM design at 60 MHz, hardens it with the official `ttihp27a` action, and runs the shuttle precheck on the resulting `tt_submission` artifact. It runs when the physical design inputs change and can also be started manually. Download `GDS_logs` for the hardening reports and `precheck_reports` for the shuttle checks.
-
-The hardening job pins LibreLane to `3.1.0.dev4`, the version used by the [passing Tiny Tapeout SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/actions/runs/42110088562). The current action default, `3.1.0rc1`, reported shorts where the power stripes cross Metal4 obstructions in the SRAM abstract. The same nine warnings reproduce on the example's routed database with the newer OpenROAD checker. The [physical verification notes](reactive/README.md#physical-verification) record the GDS inspection.
-
-If the GitHub build reaches its time limit, harden the same design locally with Tiny Tapeout's flow. Put the matching layout files on a separate branch at `gds/tt_um_js_protocol_emulator_reactive.gds` and `lef/tt_um_js_protocol_emulator_reactive.lef`. Run **Tiny Tapeout GDS** on that branch with **Package GDS and LEF from the selected ref** checked. The official custom GDS action packages the files and the same precheck job runs on them. [Jane Street's GDS guidance](https://blog.janestreet.com/protocol-emulator-asic-competition/#design)
-
-The original three prototypes and new directions live under [`experiments/`](experiments/README.md). Start each new direction on its own branch.
-
-## Stage a Tiny Tapeout project
-
-```sh
-python3 evaluation/export_tt.py shifter --author 'Your name' --output build/shifter-next
-```
-
-Use `pio`, `shifter`, `pru`, or `reactive` to select an implementation. The exporter stages the sources, pinout, assembler, example programs, and a clock constraint from the [Tiny Tapeout CMOS5L template](https://github.com/TinyTapeout/ttihp-verilog-template/tree/3b87b05b738e62103995470f655c4d218d6407fb). Add the Tiny Tapeout tools in the staged project as `tt/` to regenerate the local flow configuration. Use `--clock-hz` to change the initial physical target. [Tiny Tapeout local hardening guide](https://www.tinytapeout.com/guides/local-hardening/)
+[Protocol CI](.github/workflows/protocol-ci.yml) runs on pull requests and pushes to `main`. The separate [Reactive GDS workflow](.github/workflows/tinytapeout-gds.yml) checks the previous design when its inputs change. Its green check applies to Reactive. Use the Resident workflow for lead layout evidence.

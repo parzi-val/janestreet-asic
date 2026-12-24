@@ -1,5 +1,7 @@
 # Repeatable 1-Wire faults
 
+This [Reactive](../../reactive/README.md) test covers driver retry behavior. [Resident Lookahead](../../lead/README.md) currently exercises 1-Wire reset and presence only.
+
 This firmware turns the reactive chip into a fixed-temperature DS18B20 test target on GPIO 6. It can corrupt a scratchpad checksum or leave the data line released for an entire read. Set `FAIL_ON_READ` to choose which read fails, or use zero for a fault-free control. Set `FAULT_KIND` to zero for a bad checksum or one for a silent read. Set it to two for a fixed script with a bad checksum on bus read three, silence on bus read four, and valid replies afterward. Restarting the firmware resets the countdown.
 
 ## Driver results

@@ -1,5 +1,7 @@
 # PRU-style protocol emulator
 
+Original single-core candidate. Compare its instruction-driven timing with the [current lead’s event rules](../../lead/README.md#pin-event-rules) and the [original measurements](../../docs/original-comparison.md).
+
 The core executes one 16-bit instruction stream from 96 words of writable on-chip program memory. It has eight 8-bit registers, a small ALU, zero and carry flags, a delay counter, two four-byte host FIFOs, and direct access to eight GPIO inputs, outputs and output enables. The protocol fixtures all use this datapath.
 
 ## Build and run

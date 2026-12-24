@@ -1,5 +1,7 @@
 # Dual-lane PIO protocol engine
 
+Original two-lane candidate. Compare instruction streams here with the [current lead’s two rule-based lanes](../../lead/README.md#pin-event-rules). See the [shared tests](../../evaluation/README.md).
+
 Two independent lanes execute GPIO programs on the system clock. Each lane has a 64-word writable instruction memory, a four-byte TX FIFO, a four-byte RX FIFO, and its own shifters, counters, program counter, and stall state. The lanes share pad inputs, a cycle counter, and a programmable pad ownership map. There is no scheduler or arbitration on instruction execution.
 
 ## Running the examples
