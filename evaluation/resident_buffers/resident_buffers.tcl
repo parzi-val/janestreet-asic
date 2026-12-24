@@ -54,7 +54,12 @@ set ram [$block findInst core.sram]
 set box [$ram getBBox]
 set gap [expr {6 * [$block getDbUnitsPerMicron]}]
 foreach pin [$ram getITerms] {
-    if {![regexp {^A_(DIN|DOUT)\[([0-9]+)\]$} [[$pin getMTerm] getName] _ dir bit]} { continue }
+    set name [[$pin getMTerm] getName]
+    if {[regexp {^A_(MEN|REN|WEN)$} $name _ dir]} {
+        set bit 0
+    } elseif {![regexp {^A_(DIN|DOUT)\[([0-9]+)\]$} $name _ dir bit]} {
+        continue
+    }
     set net [$pin getNet]
     lassign [lrange [$pin getAvgXY] end-1 end] x y
     # Stay outside the macro on the edge carrying its data pins.
@@ -72,6 +77,32 @@ foreach pin [$ram getITerms] {
     }
     if {[llength $sinks]} { branch resident_${dir}_$bit $net $sinks $x $y }
 }
+# Split eight-load signal branches before routing. Avoid relying on the
+# generated instance numbers, which change between synthesis runs.
+set split 0
+foreach inst [$block getInsts] {
+    if {[[$inst getMaster] getName] ne "sg13cmos5l_buf_1"} { continue }
+    set net [[$inst findITerm X] getNet]
+    if {$net eq "NULL" || [$net getSigType] ne "SIGNAL"} { continue }
+    set loads {}
+    foreach pin [$net getITerms] {
+        if {[$pin getIoType] ne "INPUT"} { continue }
+        lassign [lrange [$pin getAvgXY] end-1 end] x y
+        lappend loads [list $x $y $pin]
+    }
+    if {[llength $loads] != 8} { continue }
+    set group {}
+    set x 0
+    set y 0
+    foreach item [lrange [lsort -integer -index 0 $loads] 0 3] {
+        lassign $item px py receiver
+        incr x $px
+        incr y $py
+        lappend group $receiver
+    }
+    branch resident_split_[incr split] $net $group [expr {$x/4}] [expr {$y/4}]
+}
+puts "Split $split eight-load branches"
 global_connect
 source $::env(SCRIPTS_DIR)/openroad/common/dpl.tcl
 check_placement -verbose
