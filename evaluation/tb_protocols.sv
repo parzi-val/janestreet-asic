@@ -261,6 +261,39 @@ module tb_protocols;
             #(40 * MODEL_US);
         end
     endtask
+    task automatic usb_nak_tx;
+        localparam [15:0] NAK_SYMBOLS = 16'b1010101100111001;
+        localparam [1:0] J = 2'b01, K = 2'b10, SE0 = 2'b00;
+        reg [1:0] expected;
+
+        peer_oe[2] = 1;
+        write_reg(CONTROL, 1);
+        for (integer attempt = 0; attempt < 3; attempt++) begin
+            repeat (10) begin
+                @(negedge clk);
+                if (oe !== 0) $fatal(1, "USB shifter drove before the trigger");
+            end
+            #(attempt * TICK_NS / 3);
+            peer_value[2] = 1;
+            wait (oe[0] === 1);
+            peer_value[2] = 0;
+            for (integer symbol = 0; symbol < 19; symbol++) begin
+                if (symbol < 16)
+                    expected = NAK_SYMBOLS[15-symbol] ? K : J;
+                else
+                    expected = symbol == 18 ? J : SE0;
+                repeat (40) begin
+                    @(negedge clk);
+                    if (pins[1:0] !== expected || oe !== 8'h03)
+                        $fatal(1, "Wrong USB TX symbol %0d, pads=%b drive=%h", symbol, pins[1:0], oe);
+                end
+            end
+            @(negedge clk);
+            if (oe !== 0) $fatal(1, "USB shifter did not release both pins after EOP");
+        end
+        expect_no_fault();
+        $display("METRIC usb_nak_tx replies=3 cycles_per_symbol=40 symbols_per_reply=19");
+    endtask
 
     task automatic uart_tx_wire(input [7:0] expected);
         begin
@@ -547,8 +580,32 @@ module tb_protocols;
         if (!$value$plusargs("trial=%s", trial) || !$value$plusargs("program=%s", program_path))
             $fatal(1, "Set +trial and +program");
         reset_board();
+        if ($test$plusargs("resident_controller")) begin
+            write_reg(8'h38, 1);
+            read_reg(8'h38, status);
+            if (status !== 1) $fatal(1, "Controller selection failed while stopped");
+        end
         load_program(program_path, 0);
-        if (trial == "pulse") begin
+        if (trial == "controller_switch") begin
+            write_reg(CONTROL, 1);
+            read_reg(STATUS, status);
+            if (status[0] !== 1) $fatal(1, "Controller did not start");
+            write_reg(8'h38, 0);
+            read_reg(8'h38, status);
+            if (status !== 1) $fatal(1, "A running controller lost control of the pins");
+            check_stopped();
+            write_reg(8'h38, 0);
+            read_reg(8'h38, status);
+            if (status !== 0) $fatal(1, "Resident selection failed after STOP");
+            write_reg(CONTROL, 1);
+            write_reg(8'h38, 1);
+            read_reg(8'h38, status);
+            if (status !== 0) $fatal(1, "A running resident lane lost control of the pins");
+            check_stopped();
+            write_reg(8'h38, 1);
+            read_reg(8'h38, status);
+            if (status !== 1) $fatal(1, "Controller selection failed after resident STOP");
+        end else if (trial == "pulse") begin
             with_blocked_lane = $value$plusargs("block=%s", block_path);
             if (with_blocked_lane) begin
                 write_reg(8'h20, 32'h3020);
@@ -579,6 +636,8 @@ module tb_protocols;
                                    trial == "i2c_target_write" ? 8'h84 : 8'h87);
         end else if (trial == "onewire_presence") begin
             onewire_presence();
+        end else if (trial == "usb_nak_tx") begin
+            usb_nak_tx();
         end else if (trial == "uart_tx") begin
             write_reg(TX, 8'hd2);
             fork

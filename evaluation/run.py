@@ -37,7 +37,7 @@ def run(command, log, *, timeout=120):
     return result.stdout
 
 
-def simulate(candidate, clocks, hdl, build, sources, label, top=TOP):
+def simulate(candidate, clocks, hdl, build, sources, label, top=TOP, setup_options=()):
     failures = 0
     for clock in clocks:
         clock_dir = build / str(clock)
@@ -63,14 +63,18 @@ def simulate(candidate, clocks, hdl, build, sources, label, top=TOP):
             trials.extend((target, trial, ()) for trial in
                           ("i2c_target_read", "i2c_target_nack", "i2c_target_write"))
             trials.append((ROOT / EXPERIMENTS / "shifter/examples/onewire_presence.asm", "onewire_presence", ()))
+            if clock == 60_000_000:
+                trials.append((ROOT / EXPERIMENTS / "shifter/examples/usb_nak_tx.asm", "usb_nak_tx", ()))
+            if "+resident_controller" in setup_options:
+                trials.append((ROOT / EXPERIMENTS / "shifter/examples/uart_tx.asm", "controller_switch", ()))
         for assembly, trial, options in trials:
             fixture = assembly.stem
             image = clock_dir / f"{fixture}.hex"
             name = fixture if trial == "spi" else trial
             try:
                 assemble(candidate, assembly, image, clock, ROOT / clock_dir / f"{name}.assemble.log")
-                text = run([*hdl, "vvp", str(sim), f"+trial={trial}", f"+program={image}", *options],
-                           ROOT / clock_dir / f"{name}.log")
+                text = run([*hdl, "vvp", str(sim), f"+trial={trial}", f"+program={image}",
+                            *setup_options, *options], ROOT / clock_dir / f"{name}.log")
                 for line in text.splitlines():
                     if line.startswith(("PASS ", "METRIC ")):
                         print(f"{candidate:7} {label} {name:10} {line}", flush=True)

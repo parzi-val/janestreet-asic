@@ -16,6 +16,7 @@ BUILD = Path("build/resident-pin-rules")
 sys.path.insert(0, str(ROOT / "evaluation"))
 from fetch_sram_models import MODELS, fetch
 from run import TOP, WRAPPER, functional_cell_models, run
+from run import simulate as simulate_shared
 from spi_program import host_writes
 from lookahead_program import crc8_table, host_writes as lookup_writes
 from uart_program import CLOCK_HZ, host_writes as uart_writes
@@ -241,7 +242,15 @@ def concurrent_sweep(sim, label, short_host):
         print(label, output.splitlines()[-2], flush=True)
 
 
-def replay(netlist, model_dir, sram_model, short_host, fifo_exchange=False, lookahead=False):
+def controller_sweep(sources, label, top=TOP):
+    failures = simulate_shared("shifter", (60_000_000, 30_000_000), HDL,
+                               BUILD / f"{label}-controller", sources, label, top,
+                               setup_options=("+resident_controller",))
+    if failures:
+        raise RuntimeError(f"{failures} controller checks failed for {label}")
+
+
+def replay(netlist, model_dir, sram_model, short_host, fifo_exchange=False, lookahead=False, controller=False):
     payload = netlist.read_bytes()
     match = re.search(rb"(?m)^module\s+(tt_um_js_protocol_emulator(?:_resident_pin_rules)?)\s*\(", payload)
     if not match:
@@ -259,6 +268,9 @@ def replay(netlist, model_dir, sram_model, short_host, fifo_exchange=False, look
     sim = compile_bench("routed", [define, "-DFUNCTIONAL", local_netlist, *cells, *sram_model])
     protocol_sweep(sim, "routed", short_host, fifo_exchange, lookahead)
     stream_sweep(sim, "routed")
+    if controller:
+        controller_sweep(["-DFUNCTIONAL", local_netlist, *cells, *sram_model],
+                         "routed", match[1].decode("ascii"))
 
 
 def prepare_libraries(pdk):
@@ -414,6 +426,7 @@ def main():
     parser.add_argument("--fifo-exchange", action="store_true", help="test Resident four-beat FIFO service")
     parser.add_argument("--lookahead", action="store_true", help="exercise autonomous response tables")
     parser.add_argument("--native", action="store_true", help="use HDL tools on PATH")
+    parser.add_argument("--controller", action="store_true", help="test selectable shifter")
     args = parser.parse_args()
     if args.cell_models and not args.netlist:
         parser.error("--cell-models requires --netlist")
@@ -436,7 +449,7 @@ def main():
     sram_model = [models / name for name in MODELS]
     if args.netlist:
         cell_path = args.cell_models or args.pdk_libs / "sg13cmos5l_stdcell/verilog"
-        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.short_host, args.fifo_exchange, args.lookahead)
+        replay(args.netlist.resolve(), cell_path.resolve(), sram_model, args.short_host, args.fifo_exchange, args.lookahead, args.controller)
         return
     prototype = [WRAPPER, *sorted((ROOT / EXPERIMENT / "rtl").glob("*.v"))]
     if args.short_host:
@@ -452,12 +465,22 @@ def main():
     run([sys.executable, str(assemble_path), str(EXPERIMENT / "echo.asm"),
          "-o", str(BUILD / "echo.hex")], ROOT / BUILD / "assemble.log")
 
+    if args.controller:
+        wrapper = BUILD / "combined.v"
+        (ROOT / wrapper).write_text((ROOT / WRAPPER).read_text().replace(
+            "candidate_core core", "resident_controller core", 1))
+        prototype[prototype.index(WRAPPER)] = wrapper
+        prototype.insert(0, "-DRESIDENT_CONTROLLER")
+        prototype.extend(["experiments/lookahead-controller/resident_controller.v",
+                          "experiments/shifter/rtl/candidate_core.v"])
     prototype_sram = ["-DRULES_IHP_SRAM", *prototype]
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
     for label, sources in (("portable", prototype), ("sram", [*prototype_sram, "-DFUNCTIONAL", *sram_model])):
         sim = compile_bench(label, sources)
         protocol_sweep(sim, label, args.short_host, args.fifo_exchange, args.lookahead)
         stream_sweep(sim, label)
+        if args.controller:
+            controller_sweep(sources, label)
     sim = compile_bench("incumbent", [*incumbent_sram, "-DFUNCTIONAL", *sram_model])
     stream_sweep(sim, "incumbent", incumbent=True)
 
