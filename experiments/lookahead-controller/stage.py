@@ -22,7 +22,7 @@ for path in (src / "config.json", project / "resident_buffers.tcl"):
     replace(path, "core.sram", "core.resident.sram")
 config = src / "config.json"
 data = json.loads(config.read_text())
-data["VERILOG_DEFINES"].append("RESIDENT_CONTROLLER")
+data["VERILOG_DEFINES"].extend(["RESIDENT_CONTROLLER", "IHP_CONTROLLER_GATE"])
 config.write_text(json.dumps(data, indent=2) + "\n")
 shutil.copy2(here / "resident_controller.v", src)
 shutil.copy2(here.parent / "shifter/rtl/candidate_core.v", src / "shifter_core.v")

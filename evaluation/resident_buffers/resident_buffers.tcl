@@ -21,7 +21,10 @@ proc branch {name source receivers x y} {
     $buf setPlacementStatus PLACED
 }
 
-set root [$block findInst clkbuf_0_clk_regs]
+set root_index 0
+foreach root [$block getInsts] {
+if {![string match clkbuf_0_* [$root getName]]} { continue }
+incr root_index
 set clk [[$root findITerm X] getNet]
 set loads {}
 foreach pin [$clk getITerms] {
@@ -31,6 +34,7 @@ foreach pin [$clk getITerms] {
     }
 }
 # Group the first-level sinks into quadrants with equal buffer depth.
+if {[llength $loads] <= 7} { continue }
 if {[llength $loads] ni {8 16}} { error "Recheck clock grouping for this placement" }
 set loads [lsort -integer -index 0 $loads]
 set quarter [expr {[llength $loads]/4}]
@@ -46,8 +50,10 @@ foreach half [list 0 [expr {2*$quarter}]] {
             incr y $py
             lappend group $pin
         }
-        branch resident_clock_${half}_$row $clk $group [expr {$x/$quarter}] [expr {$y/$quarter}]
+        branch resident_clock_${root_index}_${half}_$row $clk $group [expr {$x/$quarter}] [expr {$y/$quarter}]
     }
+}
+
 }
 
 set ram [$block findInst core.sram]

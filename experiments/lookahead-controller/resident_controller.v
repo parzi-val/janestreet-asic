@@ -37,8 +37,21 @@ module resident_controller (
         .gpio_out(resident_out), .gpio_oe(resident_oe), .busy(resident_busy)
     );
 
+    // Only change ownership when both engines are stopped and released.
+    // The integrated gate latches the registered enable during the low phase.
+    wire controller_clk;
+`ifdef IHP_CONTROLLER_GATE
+    sg13cmos5l_lgcp_1 controller_gate (
+        .CLK(clk), .GATE(controller_mode), .GCLK(controller_clk)
+    );
+`else
+    reg latched_enable;
+    always @* if (!clk) latched_enable = controller_mode;
+    assign controller_clk = clk && latched_enable;
+`endif
+
     candidate_core controller (
-        .clk(clk), .rst_n(rst_n), .gpio_in(gpio_in),
+        .clk(controller_clk), .rst_n(rst_n), .gpio_in(gpio_in),
         .host_wr(host_wr && controller_access), .host_rd(host_rd && controller_access),
         .host_addr(host_addr), .host_wdata(host_wdata), .host_rdata(controller_read),
         .gpio_out(controller_out), .gpio_oe(controller_oe), .busy(controller_busy)
