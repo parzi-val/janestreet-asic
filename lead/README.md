@@ -41,6 +41,34 @@ An edge takes priority when it coincides with a timer expiry. A lane with an out
 
 The [seven-sink layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten prechecks, the routed protocol suite and the RP2350 controller replay. It has zero fanout, capacitance and slew violations in all three corners and +5.982 ns setup and +0.106 ns hold slack. The same 8×4 footprint holds 0.180557 mm² of cells and SRAM. The clock power estimate fell 7.0% relative to the four-sink repair. The `--repair` export uses this setting. See the [board guide](board/README.md) for the pinned archive.
 
+## Selectable shifter comparison
+
+Can we add controller roles while keeping the 8×4 layout and 60 MHz clock?
+The [combined branch](https://github.com/parzi-val/janestreet-asic/tree/36397fd/experiments/lookahead-controller)
+passed all four workflow jobs. The host can switch engines while both are
+idle and the pins are released. Resident and the shifter take turns using
+the pins, so this adds protocol choices without increasing concurrency.
+
+| 60 MHz build | Cells + SRAM | Setup | Hold | Fanout / cap / slew violations |
+|---|---:|---:|---:|---:|
+| [Lookahead](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) | 0.180557 mm² | +5.982 ns | +0.106 ns | 0 / 0 / 0 |
+| [Add shifter](https://github.com/parzi-val/janestreet-asic/actions/runs/51541889145) | 0.271572 mm² | +6.299 ns | +0.111 ns | 3 / 0 / 3 |
+| [Buffer SRAM enables](https://github.com/parzi-val/janestreet-asic/actions/runs/51547952440) | 0.271649 mm² | +6.212 ns | +0.112 ns | 3 / 0 / 0 |
+| [Allow for antenna diodes](https://github.com/parzi-val/janestreet-asic/actions/runs/51551976686) | 0.273486 mm² | +6.282 ns | +0.108 ns | 0 / 0 / 0 |
+
+The final build uses **51.5% more occupied area** excluding filler. Both clean
+layouts use one SRAM. Timing margins stayed positive in each run. The final
+repair split long branches before routing so protective diodes could be added
+without exceeding the fanout limit.
+
+The routed design passed eight Lookahead trials and 29 shifter checks,
+including SPI modes 0–3, I²C controller reads and switching guards.
+A triggered USB NAK transmission passed at 60 MHz. Full IN token recognition
+and response remain outside this test. The combined chip is a candidate for
+promotion pending board tests and a matched switching comparison. The
+sparse loader and host-assisted demos landed on main separately and have
+not been replayed on this combined layout.
+
 ## Earlier four-sink repair at 60 MHz
 
 The [buffered layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51355204490) at `1477f27` passed all ten prechecks, the routed pin suite and the assembled RP2350 CRC replay. Standard cells and SRAM occupy 0.181473 mm², up 3.94% from the original response-table layout. Worst setup and hold slack are +6.132 ns and +0.106 ns. All three corners report zero fanout, capacitance and slew violations. Routing, antenna and LVS checks are clean and both power rails are connected.
