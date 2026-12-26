@@ -44,7 +44,7 @@ The five architecture families below are available on `main`. A multi-agent syst
 
 Resident evolved through [pin rules](lead/README.md#results), [SPI streaming](lead/README.md#spi-target), byte-sized host frames, four-beat FIFO exchange and [autonomous response tables](lead/README.md#autonomous-response-tables). The [layout comparison](lead/README.md#where-the-switching-increase-comes-from) tracks physical revisions of the same architecture.
 
-Two additional hardware variants live on separate branches. [Resident Controller](https://github.com/parzi-val/janestreet-asic/tree/experiment/resident-controller) adds a selectable shifter for controller roles. [Reactive with edge recovery](https://github.com/parzi-val/janestreet-asic/tree/experiment/edge-recovery-usb) integrates an edge-aligned receiver for USB experiments. The [experiment index](experiments/README.md) lists individual demos and test blocks.
+Three additional hardware variants live on separate branches. [Lookahead with a selectable shifter](lead/README.md#selectable-shifter-comparison) passed 8×4 sign-off and adds SPI and I²C controller roles. [Resident Controller](https://github.com/parzi-val/janestreet-asic/tree/experiment/resident-controller) adds a selectable shifter for controller roles. [Reactive with edge recovery](https://github.com/parzi-val/janestreet-asic/tree/experiment/edge-recovery-usb) integrates an edge-aligned receiver for USB experiments. The [experiment index](experiments/README.md) lists individual demos and test blocks.
 
 ## Project structure
 
