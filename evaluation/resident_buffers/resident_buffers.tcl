@@ -88,8 +88,13 @@ foreach pin [$ram getITerms] {
 set threshold [expr {350 * [$block getDbUnitsPerMicron]}]
 set split 0
 foreach inst [$block getInsts] {
-    if {[[$inst getMaster] getName] ne "sg13cmos5l_buf_1"} { continue }
-    set net [[$inst findITerm X] getNet]
+    # Small inverters can also receive a diode after global routing.
+    switch -- [[$inst getMaster] getName] {
+        sg13cmos5l_buf_1 { set port X }
+        sg13cmos5l_inv_1 { set port Y }
+        default { continue }
+    }
+    set net [[$inst findITerm $port] getNet]
     if {$net eq "NULL" || [$net getSigType] ne "SIGNAL"} { continue }
     set loads {}
     foreach pin [$net getITerms] {
@@ -98,7 +103,7 @@ foreach inst [$block getInsts] {
         lappend loads [list $x $y $pin]
     }
     if {[llength $loads] < 7} { continue }
-    if {[llength $loads] == 7} {
+    if {[llength $loads] == 7 && $port eq "X"} {
         set points $loads
         lassign [lrange [[$inst findITerm X] getAvgXY] end-1 end] x y
         lappend points [list $x $y]
