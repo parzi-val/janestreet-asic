@@ -1,5 +1,8 @@
 """Compile named, event-driven protocols to Resident register writes."""
 
+from __future__ import annotations
+
+
 from dataclasses import dataclass
 from enum import Enum
 

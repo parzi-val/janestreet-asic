@@ -4,7 +4,10 @@
 import argparse
 from pathlib import Path
 
-from spi_program import host_writes as spi_writes
+if __package__:
+    from .spi_program import host_writes as spi_writes
+else:
+    from spi_program import host_writes as spi_writes
 
 
 def crc8_table(polynomial=0x07):
