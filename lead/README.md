@@ -41,6 +41,15 @@ An edge takes priority when it coincides with a timer expiry. A lane with an out
 
 The [seven-sink layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten prechecks, the routed protocol suite and the RP2350 controller replay. It has zero fanout, capacitance and slew violations in all three corners and +5.982 ns setup and +0.106 ns hold slack. The same 8×4 footprint holds 0.180557 mm² of cells and SRAM. The clock power estimate fell 7.0% relative to the four-sink repair. The `--repair` export uses this setting. See the [board guide](board/README.md) for the pinned archive.
 
+## Gated rule storage
+
+[Matched SPI measurements](measurements/README.md) compare six routed
+layouts. Gating the 496 rule payload bits between programming writes reduced
+estimated table-mode load energy from 1,164 to 729 pJ per byte. Gating the
+optional shifter too brings the larger design to 799 pJ per byte. Both gated
+variants passed physical checks and routed replay on their experiment branches.
+The default build here remains the seven-sink layout documented above.
+
 ## Selectable shifter comparison
 
 Can we add controller roles while keeping the 8×4 layout and 60 MHz clock?
@@ -64,10 +73,9 @@ without exceeding the fanout limit.
 The routed design passed eight Lookahead trials and 29 shifter checks,
 including SPI modes 0–3, I²C controller reads and switching guards.
 A triggered USB NAK transmission passed at 60 MHz. Full IN token recognition
-and response remain outside this test. The combined chip is a candidate for
-promotion pending board tests and a matched switching comparison. The
-sparse loader and host-assisted demos landed on main separately and have
-not been replayed on this combined layout.
+and response remain outside this test. The sparse loader, RC-5 and dual-rate host demos also passed separate
+replays on the original combined netlist. The [gated comparison](measurements/README.md)
+covers later physical builds. Board tests are still pending.
 
 ## Earlier four-sink repair at 60 MHz
 
