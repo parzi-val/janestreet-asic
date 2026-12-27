@@ -37,6 +37,22 @@ its data pin route while releasing the ACK. Releasing SDA one instruction
 earlier fixed the 30 and 60 MHz checks on the same routed netlist. The final
 run reproduced the netlist hash and passed the original pin assertions.
 
+## Extended routed replay
+
+Both the original combined build and the repaired gated build passed the
+following additional trials using [replay_extensions.py](../replay_extensions.py)
+and their respective zero-delay routed netlists. The gated netlist used for
+the local tests matches the final CI submission byte for byte.
+
+| Fixture | Observed result |
+|---|---|
+| Sparse loading | Eight Lookahead trials passed across modes 0–3. In each dual-lane trial, four corrupted words were patched before checking all 256 keys with concurrent CRC. |
+| Two-rate receiver | At 30 and 60 MHz the host accepted FE/A1 and 01/92, rejected corrupt FF/55, reported a two-packet gap starting at FF and suppressed duplicate 01/AF. |
+| RC-5 | At 30 and 60 MHz the host decoded 0x36a9 and 0x3ea9, rejected the missing midpoint and recovered 0x28d2. |
+
+Both receiver trials need active host polling. These runs test functional
+behavior independently of the static timing checks.
+
 ## Measurement method
 
 Every run uses the submitted routed netlist at 60 MHz, the same 32 full-duplex
