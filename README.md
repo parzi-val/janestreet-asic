@@ -44,7 +44,9 @@ The five architecture families below are available on `main`. A multi-agent syst
 
 Resident evolved through [pin rules](lead/README.md#results), [SPI streaming](lead/README.md#spi-target), byte-sized host frames, four-beat FIFO exchange and [autonomous response tables](lead/README.md#autonomous-response-tables). The [layout comparison](lead/README.md#where-the-switching-increase-comes-from) tracks physical revisions of the same architecture.
 
-Three additional hardware variants live on separate branches. [Lookahead with a selectable shifter](lead/README.md#selectable-shifter-comparison) passed 8×4 sign-off and adds SPI and I²C controller roles. [Resident Controller](https://github.com/parzi-val/janestreet-asic/tree/experiment/resident-controller) adds a selectable shifter for controller roles. [Reactive with edge recovery](https://github.com/parzi-val/janestreet-asic/tree/experiment/edge-recovery-usb) integrates an edge-aligned receiver for USB experiments. The [experiment index](experiments/README.md) lists individual demos and test blocks.
+The [clock-gating experiments](lead/measurements/README.md) cut estimated routed load energy per byte by 37% for Lookahead and 55% for the combined design in the same SPI table test. Both variants passed sign-off on separate branches.
+
+Other branches explore additional protocol roles. [Lookahead with a selectable shifter](lead/README.md#selectable-shifter-comparison) passed 8×4 sign-off and adds SPI and I²C controller roles. [Resident Controller](https://github.com/parzi-val/janestreet-asic/tree/experiment/resident-controller) adds a selectable shifter for controller roles. [Reactive with edge recovery](https://github.com/parzi-val/janestreet-asic/tree/experiment/edge-recovery-usb) integrates an edge-aligned receiver for USB experiments. The [experiment index](experiments/README.md) lists individual demos and test blocks.
 
 ## Project structure
 
