@@ -1,6 +1,6 @@
 # Experiments
 
-**[Resident Lookahead](../lead/README.md) is the current lead.** Its source, tests and board demo live together under `lead/`. [Reactive](reactive/README.md) remains the reference for the extended driver and recovery demos. See the [candidate comparison](../README.md#all-candidates) for the full design history.
+**[Autonomous Link](../lead/README.md) is the current lead.** Its source, tests and board demo live together under `lead/`. [Reactive](reactive/README.md) remains the reference for the extended driver and recovery demos. See the [candidate comparison](../README.md#all-candidates) for the full design history.
 
 ## Candidate architectures
 
