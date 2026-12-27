@@ -382,10 +382,18 @@ module tb_reactive;
         repeat (6) @(negedge clk);
         rst_n = 1;
         repeat (6) @(negedge clk);
+`ifdef AUTONOMOUS_LINK
+        write_reg(8'h38, 2);
+        read_reg(8'h38, stop_status);
+        if (stop_status !== 2) $fatal(1, "Link mode not selected");
+        write_reg(8'h42, {1'b0, 8'h8c, 3'd6, 10'(ticks_us(10)), 10'(ticks_us(5)/2)});
+        write_reg(8'h43, {16'(ticks_us(900)), 16'(ticks_us(160))});
+`else
         write_reg(8'h20, 32'h40);
         read_reg(8'h20, stop_status);
         if (stop_status !== 32'h40) $fatal(1, "Reactive ownership not configured");
         load_program(program_path, 8'h40);
+`endif
         if (scenario == "adaptive" || scenario == "fixed" || scenario == "training")
             adaptive_test(scenario == "fixed", scenario == "training");
         else if (scenario == "range")
