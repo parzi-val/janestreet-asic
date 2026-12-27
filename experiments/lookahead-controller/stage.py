@@ -25,6 +25,7 @@ data = json.loads(config.read_text())
 data["VERILOG_DEFINES"].extend(["RESIDENT_CONTROLLER", "IHP_CONTROLLER_GATE"])
 config.write_text(json.dumps(data, indent=2) + "\n")
 shutil.copy2(here / "resident_controller.v", src)
+shutil.copy2(here / "link_rx.v", src)
 shutil.copy2(here.parent / "shifter/rtl/candidate_core.v", src / "shifter_core.v")
 replace(project / "info.yaml", "  source_files:\n",
-        "  source_files:\n    - resident_controller.v\n    - shifter_core.v\n")
+        "  source_files:\n    - link_rx.v\n    - resident_controller.v\n    - shifter_core.v\n")

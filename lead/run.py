@@ -471,7 +471,8 @@ def main():
             "candidate_core core", "resident_controller core", 1))
         prototype[prototype.index(WRAPPER)] = wrapper
         prototype.insert(0, "-DRESIDENT_CONTROLLER")
-        prototype.extend(["experiments/lookahead-controller/resident_controller.v",
+        prototype.extend(["experiments/lookahead-controller/link_rx.v",
+                          "experiments/lookahead-controller/resident_controller.v",
                           "experiments/shifter/rtl/candidate_core.v"])
     prototype_sram = ["-DRULES_IHP_SRAM", *prototype]
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
