@@ -20,9 +20,12 @@ for model in "${models[@]}"; do
         files+=("$dir"/models/*.v)
     fi
     for hz in 60000000 30000000; do
+        python3 lead/board/autonomous_link.py "$hz" > "$dir/$hz.cfg"
         iverilog -g2012 -DAUTONOMOUS_LINK -Ptb_reactive.CLOCK_HZ="$hz" "${args[@]}" -s tb_reactive -o "$dir/$model.vvp" experiments/reactive/tests/tb_reactive.sv "${files[@]}"
-        for test in adaptive training range; do
-            vvp "$dir/$model.vvp" "+scenario=$test" +program=none
+        tests=(adaptive training range recovery)
+        if [[ $model != routed ]]; then tests+=(stress); fi
+        for test in "${tests[@]}"; do
+            vvp "$dir/$model.vvp" "+scenario=$test" "+program=$dir/$hz.cfg"
         done
     done
 done

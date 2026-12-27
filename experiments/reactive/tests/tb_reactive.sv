@@ -374,6 +374,9 @@ module tb_reactive;
         $display("METRIC all 32 SPI clocks during an unchanged 1-Wire presence pulse");
     endtask
 
+`ifdef AUTONOMOUS_LINK
+    `include "experiments/lookahead-controller/link_tests.svh"
+`endif
     string scenario, program_path, spi_path;
     reg [31:0] stop_status;
     initial begin
@@ -386,8 +389,16 @@ module tb_reactive;
         write_reg(8'h38, 2);
         read_reg(8'h38, stop_status);
         if (stop_status !== 2) $fatal(1, "Link mode not selected");
-        write_reg(8'h42, {1'b0, 8'h8c, 3'd6, 10'(ticks_us(10)), 10'(ticks_us(5)/2)});
-        write_reg(8'h43, {16'(ticks_us(900)), 16'(ticks_us(160))});
+        begin
+            integer fd;
+            reg [7:0] address;
+            reg [31:0] value;
+            fd = $fopen(program_path, "r");
+            if (!fd) $fatal(1, "Missing receiver configuration");
+            while ($fscanf(fd, "%h %h", address, value) == 2)
+                write_reg(address, value);
+            $fclose(fd);
+        end
 `else
         write_reg(8'h20, 32'h40);
         read_reg(8'h20, stop_status);
@@ -396,6 +407,10 @@ module tb_reactive;
 `endif
         if (scenario == "adaptive" || scenario == "fixed" || scenario == "training")
             adaptive_test(scenario == "fixed", scenario == "training");
+`ifdef AUTONOMOUS_LINK
+        else if (scenario == "stress") link_stress();
+        else if (scenario == "recovery") link_recovery();
+`endif
         else if (scenario == "range")
             rate_range_test();
         else if (scenario == "sensor" || scenario == "sensor_bad" || scenario == "overflow")
