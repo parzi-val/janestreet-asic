@@ -115,7 +115,19 @@ module rule_lane #(
     end
 
     // Valid bits reset separately so the wide rule payload needs no reset tree.
-    always @(posedge clk) begin
+    // A running lane cannot change its rule payload. Keep the active state,
+    // valid bits, serial actions and timer on the ordinary core clock.
+    wire rules_clk;
+`ifdef IHP_CONTROLLER_GATE
+    sg13cmos5l_lgcp_1 rules_gate (
+        .CLK(clk), .GATE(program_rule), .GCLK(rules_clk)
+    );
+`else
+    reg write_enabled;
+    always @* if (!clk) write_enabled = program_rule;
+    assign rules_clk = clk && write_enabled;
+`endif
+    always @(posedge rules_clk) begin
         if (program_rule)
             rules[host_addr[2:0]] <= {host_wdata[31:15], host_wdata[13:0]};
     end

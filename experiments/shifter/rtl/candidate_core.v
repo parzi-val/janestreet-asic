@@ -6,7 +6,8 @@ module candidate_core (
     output reg [31:0] host_rdata,
     input wire [7:0] gpio_in,
     output reg [7:0] gpio_out,
-    output reg [7:0] gpio_oe
+    output reg [7:0] gpio_oe,
+    output wire busy
 );
     localparam OP_HALT = 4'h0, OP_FORMAT = 4'h1,
                OP_FIRST = 4'h2, OP_SECOND = 4'h3,
@@ -39,6 +40,7 @@ module candidate_core (
     wire start_cmd = host_wr && host_addr == 8'h00 && host_wdata[0] && !stop_cmd;
 
     reg running, pins_enabled;
+    assign busy = running;
     reg [5:0] errors;
     reg [2:0] state;
     reg [1:0] profile;
