@@ -376,6 +376,7 @@ module tb_reactive;
 
 `ifdef AUTONOMOUS_LINK
     `include "experiments/lookahead-controller/link_tests.svh"
+    `include "experiments/lookahead-controller/link_edges.svh"
 `endif
     string scenario, program_path, spi_path;
     reg [31:0] stop_status;
@@ -410,6 +411,10 @@ module tb_reactive;
 `ifdef AUTONOMOUS_LINK
         else if (scenario == "stress") link_stress();
         else if (scenario == "recovery") link_recovery();
+        else if (scenario == "overlap") link_overlap();
+        else if (scenario == "reset") link_reset();
+        else if (scenario == "silence_edge") link_silence_edge();
+        else if (scenario == "stop_edge") link_stop_edge();
 `endif
         else if (scenario == "range")
             rate_range_test();
