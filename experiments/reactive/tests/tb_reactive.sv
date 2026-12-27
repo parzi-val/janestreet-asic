@@ -380,7 +380,7 @@ module tb_reactive;
     endtask
 
 `ifdef AUTONOMOUS_LINK
-    `include "experiments/lookahead-controller/link_tests.svh"
+    `include "lead/link/link_tests.svh"
 `endif
     string scenario, program_path, spi_path;
 `ifdef RESIDENT_DUAL_RATE

@@ -5,7 +5,7 @@ selects a receive pin, CRC polynomial and timing bounds once. The receiver
 then measures the speed of each packet, samples bytes, verifies checksums
 and emits timestamped reports while the host stays idle.
 
-**Scope.** The device must speak the [existing training protocol](../reactive/examples/adaptive_link.asm).
+**Scope.** The device must speak the [existing training protocol](../../experiments/reactive/examples/adaptive_link.asm).
 It can change baud between packets. The receiver assumes idle high, 8N1
 and least-significant bit first. It cannot infer an arbitrary protocol,
 correct corrupted data or reconstruct missing payloads.
@@ -75,7 +75,7 @@ and stale sequence. For two-byte values the sequence occupies the high byte.
 
 ## Reproduction
 
-From the repository root, run `bash experiments/lookahead-controller/test_link.sh`
+From the repository root, run `bash lead/link/test_link.sh`
 with Icarus and Python 3. This uses the same host configuration generator as
 the board helper and tests both portable RTL and the functional SRAM model.
 For the existing Resident and shifter regressions run

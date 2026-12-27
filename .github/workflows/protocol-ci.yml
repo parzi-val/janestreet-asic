@@ -52,10 +52,11 @@ jobs:
       - name: Build the HDL tool image
         run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
       - name: Exercise both Resident memory models
-        run: python3 lead/run.py --fifo-exchange --lookahead
+        run: python3 lead/run.py --fifo-exchange --lookahead --controller
       - name: Check sparse loading and host-assisted receivers
         run: |
           python3 lead/test_sparse.py
+          evaluation/hdl bash lead/link/test_link.sh
           evaluation/hdl bash lead/dual_rate.sh
           evaluation/hdl bash lead/rc5.sh
       - name: Upload Resident logs

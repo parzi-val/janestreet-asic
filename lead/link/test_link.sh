@@ -8,7 +8,7 @@ models=(portable sram)
 if [[ ${1:-} == --routed ]]; then models=(routed); fi
 for model in "${models[@]}"; do
     args=(-DRESIDENT_CONTROLLER -DTT_HOST_BYTE_FRAMES -DTT_HOST_FIFO_EXCHANGE)
-    files=("$dir/top.v" lead/rtl/*.v experiments/lookahead-controller/*.v experiments/shifter/rtl/*.v)
+    files=("$dir/top.v" lead/rtl/*.v lead/link/*.v experiments/shifter/rtl/*.v)
     if [[ $model == routed ]]; then
         replay=build/resident-pin-rules/lookahead/fifo-exchange/short-host/replay
         top=tt_um_js_protocol_emulator_resident_pin_rules
