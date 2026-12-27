@@ -14,6 +14,8 @@ phases clock-feedback sample-trailing data-od
 route sample=1 data=1
 shift 1
 waitpin 0 0
+# Release the open-drain ACK before changing the route and disabling data.
+pins 2
 route sample=1
 format raw tx bits=8
 phases launch-leading clock-feedback sample-trailing data-od
