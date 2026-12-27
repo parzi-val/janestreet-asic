@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+experiment=experiments/autonomous-usb
+controller=experiments/lookahead-controller
+build=build/autonomous-usb
+mkdir -p "$build"
+sed 's/candidate_core core/resident_controller core/' shared/tt_um_js_protocol_emulator.v > "$build/top.v"
+
+models=(portable sram)
+if (($#)); then models=("$@"); fi
+for model in "${models[@]}"; do
+    args=(-DAUTONOMOUS_USB -DRESIDENT_CONTROLLER -DTT_HOST_BYTE_FRAMES -DTT_HOST_FIFO_EXCHANGE)
+    files=("$build/top.v" lead/rtl/*.v "$controller"/*.v experiments/shifter/rtl/*.v
+           experiments/edge-recovery/edge_sampler.v "$experiment/usb_in_nak.v")
+    case $model in
+        portable) ;;
+        sram)
+            if [[ ! -f $build/models/RM_IHPSG13_1P_256x16_c2_bm_bist.v ]]; then
+                python3 evaluation/fetch_sram_models.py --output "$build/models"
+            fi
+            args+=(-DRULES_IHP_SRAM -DFUNCTIONAL)
+            files+=("$build"/models/*.v)
+            ;;
+        *) echo "Expected portable or sram, got $model" >&2; exit 1 ;;
+    esac
+    iverilog -g2012 "${args[@]}" -s tb_usb_reply -o "$build/$model.vvp" \
+        experiments/usb-ls-in-nak/tb_usb_reply.sv "${files[@]}"
+    for eop in 0 680000; do
+        for ppm in -15000 -500 0 500 15000; do
+            echo "$model low-speed USB at $ppm ppm, delimiter override ${eop} ps"
+            if ((eop)); then
+                vvp "$build/$model.vvp" +autonomous_usb "+ppm=$ppm" "+valid_eop_ps=$eop"
+            else
+                vvp "$build/$model.vvp" +autonomous_usb "+ppm=$ppm"
+            fi
+        done
+    done
+    vvp "$build/$model.vvp" +autonomous_usb +reply_address_1 +ppm=15000 +valid_eop_ps=680000
+done

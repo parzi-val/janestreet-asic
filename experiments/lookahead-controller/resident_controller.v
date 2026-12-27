@@ -9,13 +9,19 @@ module resident_controller (
     input  wire [7:0]  gpio_in,
     output wire [7:0]  gpio_out, gpio_oe
 );
-    reg controller_mode, link_mode;
+    reg [1:0] mode;
+    wire controller_mode = mode == 1;
+    wire link_mode = mode == 2;
+    wire usb_mode = mode == 3;
+    wire usb_busy;
+    wire [7:0] usb_out, usb_oe;
+    wire [31:0] usb_result;
     wire link_busy, link_wr, link_rd;
     wire [7:0] link_addr;
     wire [15:0] link_data, link_q;
     wire [31:0] link_result;
     wire mode_register = host_addr == 8'h38;
-    wire resident_access = !mode_register && !controller_mode && !link_mode;
+    wire resident_access = !mode_register && mode == 0;
     wire controller_access = !mode_register && controller_mode;
     wire resident_busy, controller_busy;
     wire [7:0] resident_out, resident_oe, controller_out, controller_oe;
@@ -23,15 +29,20 @@ module resident_controller (
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n)
-            {link_mode,controller_mode} <= 0;
-        else if (host_wr && mode_register && !resident_busy && !controller_busy && !link_busy && !link_wr &&
-                 resident_oe == 0 && controller_oe == 0)
-            {link_mode,controller_mode} <= host_wdata[1:0] == 3 ? 0 : host_wdata[1:0];
+            mode <= 0;
+        else if (host_wr && mode_register && !resident_busy && !controller_busy && !link_busy && !link_wr && !usb_busy &&
+                 resident_oe == 0 && controller_oe == 0 && usb_oe == 0)
+            `ifdef AUTONOMOUS_USB
+            mode <= host_wdata[1:0];
+`else
+            mode <= host_wdata[1:0] == 3 ? 0 : host_wdata[1:0];
+`endif
     end
 
-    assign gpio_out = controller_mode ? controller_out : resident_out;
-    assign gpio_oe = controller_mode ? controller_oe : resident_oe;
-    assign host_rdata = mode_register ? {30'b0, link_mode, controller_mode} :
+    assign gpio_out = usb_mode ? usb_out : controller_mode ? controller_out : resident_out;
+    assign gpio_oe = usb_mode ? usb_oe : controller_mode ? controller_oe : resident_oe;
+    assign host_rdata = mode_register ? {30'b0, mode} :
+                        usb_mode ? usb_result :
                         link_mode ? link_result :
                         controller_mode ? controller_read : resident_read;
 
@@ -50,6 +61,27 @@ module resident_controller (
         .running(link_busy), .mem_wr(link_wr), .mem_rd(link_rd),
         .mem_addr(link_addr), .mem_data(link_data), .mem_q(link_q)
     );
+
+`ifdef AUTONOMOUS_USB
+    wire usb_clk;
+`ifdef IHP_CONTROLLER_GATE
+    sg13cmos5l_lgcp_1 usb_gate (.CLK(clk), .GATE(usb_mode), .GCLK(usb_clk));
+`else
+    reg usb_enable;
+    always @* if (!clk) usb_enable = usb_mode;
+    assign usb_clk = clk && usb_enable;
+`endif
+    usb_in_nak usb (
+        .clk(usb_clk), .rst_n(rst_n), .wr(host_wr && usb_mode),
+        .addr(host_addr), .data(host_wdata), .result(usb_result),
+        .running(usb_busy), .gpio_in(gpio_in), .gpio_out(usb_out), .gpio_oe(usb_oe)
+    );
+`else
+    assign usb_busy = 0;
+    assign usb_out = 0;
+    assign usb_oe = 0;
+    assign usb_result = 0;
+`endif
 
     resident_rules_core resident (
         .link_mode(link_mode), .link_wr(link_wr), .link_rd(link_rd),
