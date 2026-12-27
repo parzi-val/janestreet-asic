@@ -4,10 +4,17 @@ cd "$(dirname "$0")/../.."
 dir=build/auto
 mkdir -p "$dir"
 sed 's/candidate_core core/resident_controller core/' shared/tt_um_js_protocol_emulator.v > "$dir/top.v"
-for model in portable sram; do
+models=(portable sram)
+if [[ ${1:-} == --routed ]]; then models=(routed); fi
+for model in "${models[@]}"; do
     args=(-DRESIDENT_CONTROLLER -DTT_HOST_BYTE_FRAMES -DTT_HOST_FIFO_EXCHANGE)
     files=("$dir/top.v" lead/rtl/*.v experiments/lookahead-controller/*.v experiments/shifter/rtl/*.v)
-    if [[ $model == sram ]]; then
+    if [[ $model == routed ]]; then
+        replay=build/resident-pin-rules/lookahead/fifo-exchange/short-host/replay
+        top=tt_um_js_protocol_emulator_resident_pin_rules
+        args=(-DFUNCTIONAL -DREACTIVE_TOP=$top)
+        files=("$replay/netlist.v" "$replay/functional_cells.v" "$replay/cells/sg13cmos5l_udp.v" "$replay"/models/*.v)
+    elif [[ $model == sram ]]; then
         python3 evaluation/fetch_sram_models.py --output "$dir/models"
         args+=(-DRULES_IHP_SRAM -DFUNCTIONAL)
         files+=("$dir"/models/*.v)
