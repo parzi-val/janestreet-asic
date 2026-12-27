@@ -23,7 +23,7 @@ for model in "${models[@]}"; do
         python3 lead/board/autonomous_link.py "$hz" > "$dir/$hz.cfg"
         iverilog -g2012 -DAUTONOMOUS_LINK -Ptb_reactive.CLOCK_HZ="$hz" "${args[@]}" -s tb_reactive -o "$dir/$model.vvp" experiments/reactive/tests/tb_reactive.sv "${files[@]}"
         tests=(adaptive training range recovery)
-        if [[ $model != routed ]]; then tests+=(stress overlap reset); fi
+        if [[ $model != routed ]]; then tests+=(stress overlap reset silence_edge stop_edge); fi
         if [[ ${1:-} == --silence-edge ]]; then tests=(silence_edge); fi
         if [[ ${1:-} == --stop-edge ]]; then tests=(stop_edge); fi
         for test in "${tests[@]}"; do

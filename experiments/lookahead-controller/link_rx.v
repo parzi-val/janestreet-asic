@@ -16,6 +16,13 @@ module link_rx (
     reg [2:0] pin;
     reg [7:0] polynomial;
     reg [15:0] break_ticks, silence;
+    localparam SEEK=0, TRAIN_START=1, TRAIN=2, WAIT_START=3, SAMPLE=4,
+               CHECK=5, GAP=6, RATE=7, DELIVER=8, BAD=9, QUIET=10;
+    reg [3:0] state, count;
+    reg stopping;
+    // Once a valid packet reaches GAP, serialize its remaining reports
+    // before acknowledging STOP. Earlier reception can still be aborted.
+    wire publishing = state == GAP || state == RATE || state == DELIVER;
     wire start = wr && addr == 8'h40 && data[0] && !data[1] && !running &&
                  minimum >= 16 && maximum >= minimum && maximum <= 1000 &&
                  break_ticks >= {2'b0, maximum, 4'b0} && silence > break_ticks;
@@ -25,6 +32,7 @@ module link_rx (
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             running <= 0;
+            stopping <= 0;
             minimum <= 0;
             maximum <= 0;
             pin <= 0;
@@ -32,7 +40,11 @@ module link_rx (
             break_ticks <= 0;
             silence <= 0;
         end else begin
-            if (stop) running <= 0;
+            if (stop && publishing) stopping <= 1;
+            if ((stop || stopping) && !publishing) begin
+                running <= 0;
+                stopping <= 0;
+            end
             else if (start) running <= 1;
             if (!running && wr && addr == 8'h42)
                 {polynomial, pin, maximum, minimum} <= data[30:0];
@@ -41,14 +53,11 @@ module link_rx (
         end
     end
 
-    localparam SEEK=0, TRAIN_START=1, TRAIN=2, WAIT_START=3, SAMPLE=4,
-               CHECK=5, GAP=6, RATE=7, DELIVER=8, BAD=9, QUIET=10;
-    reg [3:0] state, count;
     reg [1:0] field;
     reg [15:0] ticks, duration, idle;
     reg [10:0] period, verified, timer;
     reg [7:0] seq, payload, shift, crc, expected;
-    reg prev, anchored;
+    reg prev, anchored, quiet_sent;
     wire rx = gpio[pin];
     wire falling = prev && !rx;
     wire rising = !prev && rx;
@@ -85,6 +94,7 @@ module link_rx (
             duration <= 0;
             verified <= 0;
             anchored <= 0;
+            quiet_sent <= 0;
             expected <= 0;
             period <= 0;
             timer <= 0;
@@ -94,7 +104,7 @@ module link_rx (
             payload <= 0;
             shift <= 0;
             crc <= 0;
-        end else if (!running || stop) begin
+        end else if (!running || ((stop || stopping) && !publishing)) begin
             state <= SEEK;
             prev <= rx;
             ticks <= 0;
@@ -102,18 +112,25 @@ module link_rx (
             duration <= 0;
             verified <= 0;
             anchored <= 0;
+            quiet_sent <= 0;
             expected <= 0;
         end else begin
             ticks <= ticks + 1'b1;
             prev <= rx;
             if (rx != prev) duration <= 0;
             else if (!(&duration)) duration <= duration + 1'b1;
-            if (!rx) idle <= 0;
+            if (!rx) begin
+                idle <= 0;
+                quiet_sent <= 0;
+            end
             else if (idle < silence) idle <= idle + 1'b1;
             // Reacquire even after a truncated packet or a stuck-low line.
             if (rising && duration >= break_ticks - 1'b1) state <= TRAIN_START;
             else case (state)
-                SEEK: if (rx && idle == silence - 1'b1 && anchored) state <= QUIET;
+                SEEK: if (rx && idle == silence && anchored && !quiet_sent) begin
+                    state <= QUIET;
+                    quiet_sent <= 1;
+                end
                 TRAIN_START: if (falling) begin
                     count <= 0;
                     state <= TRAIN;
