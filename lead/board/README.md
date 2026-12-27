@@ -1,6 +1,17 @@
-# Resident Lookahead board guide
+# Autonomous Link board guide
 
 This guide covers the current lead. The [design guide](https://github.com/parzi-val/janestreet-asic/tree/main/lead) explains the lane registers and the [repository overview](https://github.com/parzi-val/janestreet-asic#all-candidates) compares the candidates. Use the single-board CRC demo first. The remaining demos use an external peer.
+
+## Current board validation
+
+The [Autonomous Link submission](https://github.com/parzi-val/janestreet-asic/actions/runs/52082975622)
+passed the assembled RP2350 mode-0 controller replay. All 266 replies and
+4,256 edges matched with 5 ns of modeled delay per direction. The tested
+netlist SHA-256 is `e22f9e717784ce3ad0e615e50471656ab99177b67c1b232b5b6d3afd9c1a725b`.
+This is simulation. Physical board measurements are pending. See the
+[receiver guide](../link/LINK.md) for host settings in mode 2.
+
+## Earlier Resident Lookahead evidence
 
 The [60 MHz, 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) at `d3fda0b111ee63836764143c7fa8600b219d2308` supports both autonomous response tables and four-beat FIFO exchange. It passed all ten Tiny Tapeout prechecks. A fresh export with the layout workflow’s seven-sink setting matched the archived RTL, configuration, metadata and project docs byte for byte. Inside the extracted package run `shasum -a 256 -c SHA256SUMS` to verify the files.
 

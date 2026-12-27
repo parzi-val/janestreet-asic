@@ -1,8 +1,8 @@
 # Protocol and demo coverage
 
-**Current lead · [Resident Lookahead](../lead/README.md)**
+**Current lead · [Autonomous Link](../lead/README.md)**
 
-Run `python3 lead/run.py --fifo-exchange --lookahead` for the integrated lead. Its pin suite covers UART RX/TX and echo, addressed I²C during UART TX, 1-Wire presence, SPI response tables and FIFO streaming. The shared matrix below records only tests run against common peers. A narrower pin test does not establish a pass for a full sensor or driver fixture.
+Run `python3 lead/run.py --fifo-exchange --lookahead --controller` and `evaluation/hdl bash lead/link/test_link.sh` for the integrated lead. Mode 2 runs the [trained serial receiver](../lead/link/LINK.md) with an idle host. The matrix below records earlier standalone designs. Its pin suite covers UART RX/TX and echo, addressed I²C during UART TX, 1-Wire presence, SPI response tables and FIFO streaming. The shared matrix below records only tests run against common peers. A narrower pin test does not establish a pass for a full sensor or driver fixture.
 
 Run the pin-level fixtures against every candidate with the repository's HDL Docker image. The shared baseline covers UART TX/RX, all four SPI controller modes, and an I²C controller read with clock stretching and NACK handling. The extra demo rows cover adaptive reception, 1-Wire faults and concurrent SPI, an I²C target driven by the stock MCP9808 library, the RC-5 holdout, and the scoped low-speed USB reply. SPI target streaming has its own row because the peer supplies the clock.
 
@@ -13,6 +13,14 @@ python3 evaluation/coverage.py reactive-sram shifter --case driver-faults --case
 ```
 
 The report goes to `build/protocol-coverage/results.md` and `results.json`, with a log per profile and suite. `PASS` means the fixture returned successfully and supplied the expected evidence for the row. `FAIL` means an attempted suite failed or its expected evidence was incomplete. `UNPORTED` means the profile has no equivalent implementation of that scenario in this evaluation. The runner exits nonzero for `FAIL`. UART, SPI controller, I²C controller, and the reactive demos use 30 MHz and 60 MHz core settings. The USB reply fixture uses 60 MHz and three peer rate offsets. These coverage rows describe simulation. Routed builds and silicon measurements have separate evidence.
+
+### Resident with active host polling
+
+The [separate coverage table](../lead/README.md#shared-demo-coverage) tracks
+partial ports. Run `evaluation/hdl bash lead/rc5.sh` and
+`evaluation/hdl bash lead/dual_rate.sh` with the image above. These tests reuse
+the shared peer inputs. They rely on host processing during reception and
+therefore have a different service requirement from the autonomous rows below.
 
 ## Recorded results
 

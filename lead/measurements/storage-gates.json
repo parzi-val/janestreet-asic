@@ -1,0 +1,29 @@
+{
+  "netlist_sha256": "6a2ec904ac9efaac4991e1c0b85dff624eea91459c9faf12e07e9e873ef5c42f",
+  "spef_sha256": "7e342b0df7edbbbec8b6dfbc53f6727b2d53fa138604630097811a5a82f1970f",
+  "liberty_sha256": [
+    "34163f3e7de9f854afac57332ba06f1739b78e7ac35660a8a5ddd39c570124ad",
+    "6f4cca1ed508f879a35bdc15a9de2d027f81ec0eeec0d6c8ab27d05f5edad445"
+  ],
+  "volts": 1.2,
+  "bytes": 32,
+  "clock_cycles": 2179,
+  "fifo": {
+    "total_clock_nets": 455,
+    "active_clock_nets": 186,
+    "cell_transitions": 1481523,
+    "clock_load_pj": 22466.569,
+    "signal_load_pj": 3686.566,
+    "load_pj_per_byte": 817.285,
+    "average_load_mw": 0.720141
+  },
+  "table": {
+    "total_clock_nets": 455,
+    "active_clock_nets": 186,
+    "cell_transitions": 1456622,
+    "clock_load_pj": 22466.569,
+    "signal_load_pj": 3216.386,
+    "load_pj_per_byte": 802.592,
+    "average_load_mw": 0.707195
+  }
+}

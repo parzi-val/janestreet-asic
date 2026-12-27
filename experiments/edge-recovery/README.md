@@ -1,6 +1,6 @@
 # Edge-aligned receive sampler
 
-This is a standalone timing experiment. Its NRZI and Manchester tests are independent of the [Resident Lookahead](../../lead/README.md) protocol results.
+This is a standalone timing experiment. Its NRZI and Manchester tests are independent of the [Autonomous Link](../../lead/README.md) protocol results.
 
 This receiver moves bit timing into a small configurable datapath. It synchronizes a digital differential pair and emits a sampled symbol at the center of each configured interval. With alignment enabled, each J↔K transition restarts the sample timer. Firmware can consume the strobes and implement framing, addressing, or checksums. The same datapath can run with a free-running timer for comparison.
 

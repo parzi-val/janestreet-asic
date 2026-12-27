@@ -5,7 +5,10 @@ import argparse
 import json
 from pathlib import Path
 import shutil
-from urllib.request import urlopen
+if __package__:
+    from .download import read_url
+else:
+    from download import read_url
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_REVISION = "3b87b05b738e62103995470f655c4d218d6407fb"
@@ -48,8 +51,7 @@ def metadata(candidate, author, clock_hz, top, filenames):
 
 
 def read_template(template, path):
-    with urlopen(f"{template}/{path}", timeout=30) as response:
-        return response.read()
+    return read_url(f"{template}/{path}")
 
 
 def sram_settings(candidate):

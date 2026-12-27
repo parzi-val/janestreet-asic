@@ -5,7 +5,7 @@ selects a receive pin, CRC polynomial and timing bounds once. The receiver
 then measures the speed of each packet, samples bytes, verifies checksums
 and emits timestamped reports while the host stays idle.
 
-**Scope.** The device must speak the [existing training protocol](../reactive/examples/adaptive_link.asm).
+**Scope.** The device must speak the [existing training protocol](../../experiments/reactive/examples/adaptive_link.asm).
 It can change baud between packets. The receiver assumes idle high, 8N1
 and least-significant bit first. It cannot infer an arbitrary protocol,
 correct corrupted data or reconstruct missing payloads.
@@ -75,7 +75,7 @@ and stale sequence. For two-byte values the sequence occupies the high byte.
 
 ## Reproduction
 
-From the repository root, run `bash experiments/lookahead-controller/test_link.sh`
+From the repository root, run `bash lead/link/test_link.sh`
 with Icarus and Python 3. This uses the same host configuration generator as
 the board helper and tests both portable RTL and the functional SRAM model.
 For the existing Resident and shifter regressions run
@@ -104,3 +104,18 @@ checks.
 The later recovery and ring stress fixtures passed in portable and SRAM
 RTL simulation. They were added after this layout run. No physical board
 measurements have been made.
+
+## Receiver boundary revision
+
+The layout numbers above describe the earlier signed revision. This branch
+adds two fixes. Once publication of a verified packet begins, STOP lets the
+receiver finish the gap, rate and packet sequence. A full queue can still
+drop individual reports. Check the drop counter. A STOP earlier in reception
+can still discard the incomplete frame. Wait for running to clear before
+switching modes.
+
+If the silence threshold expires during malformed training, the receiver
+reports silence once when it returns to idle and the line is still high.
+The minimum legal 256/257-clock break and silence pair exercises this case.
+Run `bash lead/link/test_link.sh` for these two cases, concurrent polling
+through timestamp wrap, mid-frame reset and the original fixtures.

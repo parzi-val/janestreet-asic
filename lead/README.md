@@ -1,6 +1,13 @@
-# Resident Lookahead
+# Autonomous Link
 
-**Current lead** · [All candidates](../README.md#all-candidates) · [Host programming](#host-programming) · [Board demo](board/README.md) · [Layout results](#recommended-seven-sink-layout-at-60-mhz)
+**Current lead** · [All candidates](../README.md#all-candidates) · [Host programming](#host-programming) · [Board demo](board/README.md) · [Layout results](link/LINK.md#verified-results)
+
+The [verified 8×4 layout](link/LINK.md#verified-results) combines three modes.
+Register `0x38` selects the engine when all engines are stopped and outputs
+released. Reset selects Resident Lookahead (0). Select the [programmable
+shifter](../experiments/shifter/README.md) with 1 and the [trained receiver](link/LINK.md)
+with 2. Only one mode owns the pins at a time. The receiver overwrites
+Resident SRAM. Reload rules and tables after switching back.
 
 ## Design philosophy
 
@@ -10,6 +17,7 @@ Keep time-critical replies on the chip. The host chooses the program, pin assign
 
 | Path | Role |
 |---|---|
+| [link/](link/LINK.md) | Mode selector, receiver, shared-memory reports and layout staging |
 | [rtl/](rtl/) | Two lanes, shared SRAM arbitration and serial actions |
 | [lookahead_program.py](lookahead_program.py) | Compile a 256-byte response table or running CRC into host writes |
 | [run.py](run.py) and [tb_rules.sv](tb_rules.sv) | Exercise pin timing, collisions, protocols and host transactions |
@@ -18,15 +26,63 @@ Keep time-critical replies on the chip. The host chooses the program, pin assign
 
 Run commands from the repository root. The [quick start](../README.md#run-the-lead) covers both memory models.
 
+## Shared demo coverage
+
+| Reactive demo | Verified scope | Work left to the host |
+|---|---|---|
+| [RC-5 holdout](RC5.md) | Three valid frames and one missing midpoint, one lane | Poll state, group bits, reject malformed frames |
+| [Autonomous receiver](link/LINK.md) | Measured period, CRC, gap and duplicate detection | Set bounds once and drain timestamped events afterward |
+| [Two-rate control](DUAL_RATE.md) | Both valid packets across a rate change, both lanes | Drain FIFOs, select rate, check CRC, detect gaps and duplicates |
+| Driver faults | 1-Wire reset and presence only | Full sensor and driver retry sequence remains unported |
+| Low-speed USB | No verified IN-to-NAK path | Token validation and timed reply remain unported |
+
+The RC-5 and two-rate control demos poll the lanes. Mode 2 runs the trained packet sequence without host intervention.
+
 ## Pin-event rules
 
 Two programmable lanes observe synchronized GPIO edges and timer expiry. Each lane has eight resident rules that match its current state and event. A hit applies its action and updates state at the next clock edge. A miss goes to a shared single-port SRAM through a round-robin arbiter. Resident hits in the other lane keep executing while the lookup is in flight. The design selects one input and one output per lane. Lane 0 owns GPIOs 0–3 for output and lane 1 owns GPIOs 4–7.
 
 An edge takes priority when it coincides with a timer expiry. A lane with an outstanding miss counts any subsequent event as dropped, including events on the retirement clock. The lane resumes with the returned state. Program each reachable SRAM miss before starting. The SRAM data and resident rule payloads survive logic reset only when the chip remains powered. Reset clears rule valid bits and releases both outputs.
 
-## Recommended seven-sink layout at 60 MHz
+## Earlier Resident seven-sink layout at 60 MHz
 
 The [seven-sink layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten prechecks, the routed protocol suite and the RP2350 controller replay. It has zero fanout, capacitance and slew violations in all three corners and +5.982 ns setup and +0.106 ns hold slack. The same 8×4 footprint holds 0.180557 mm² of cells and SRAM. The clock power estimate fell 7.0% relative to the four-sink repair. The `--repair` export uses this setting. See the [board guide](board/README.md) for the pinned archive.
+
+## Gated rule storage
+
+[Matched SPI measurements](measurements/README.md) compare six routed
+layouts. Gating the 496 rule payload bits between programming writes reduced
+estimated table-mode load energy from 1,164 to 729 pJ per byte. Gating the
+optional shifter too brings the larger design to 799 pJ per byte. Both gated
+variants passed physical checks and routed replay on their experiment branches.
+These measurements predate the addition of the mode 2 receiver.
+
+## Selectable shifter comparison
+
+Can we add controller roles while keeping the 8×4 layout and 60 MHz clock?
+The [combined branch](https://github.com/parzi-val/janestreet-asic/tree/36397fd/experiments/lookahead-controller)
+passed all four workflow jobs. The host can switch engines while both are
+idle and the pins are released. Resident and the shifter take turns using
+the pins, so this adds protocol choices without increasing concurrency.
+
+| 60 MHz build | Cells + SRAM | Setup | Hold | Fanout / cap / slew violations |
+|---|---:|---:|---:|---:|
+| [Lookahead](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) | 0.180557 mm² | +5.982 ns | +0.106 ns | 0 / 0 / 0 |
+| [Add shifter](https://github.com/parzi-val/janestreet-asic/actions/runs/51541889145) | 0.271572 mm² | +6.299 ns | +0.111 ns | 3 / 0 / 3 |
+| [Buffer SRAM enables](https://github.com/parzi-val/janestreet-asic/actions/runs/51547952440) | 0.271649 mm² | +6.212 ns | +0.112 ns | 3 / 0 / 0 |
+| [Allow for antenna diodes](https://github.com/parzi-val/janestreet-asic/actions/runs/51551976686) | 0.273486 mm² | +6.282 ns | +0.108 ns | 0 / 0 / 0 |
+
+The final build uses **51.5% more occupied area** excluding filler. Both clean
+layouts use one SRAM. Timing margins stayed positive in each run. The final
+repair split long branches before routing so protective diodes could be added
+without exceeding the fanout limit.
+
+The routed design passed eight Lookahead trials and 29 shifter checks,
+including SPI modes 0–3, I²C controller reads and switching guards.
+A triggered USB NAK transmission passed at 60 MHz. Full IN token recognition
+and response remain outside this test. The sparse loader, RC-5 and dual-rate host demos also passed separate
+replays on the original combined netlist. The [gated comparison](measurements/README.md)
+covers later physical builds. Board tests are still pending.
 
 ## Earlier four-sink repair at 60 MHz
 
@@ -113,7 +169,7 @@ Framed transmit advances one symbol on each timeout. A loaded rule reloads the t
 
 ## Results
 
-These early measurements compare the original rule engine against Reactive. For the current implementation, use the [seven-sink layout](#recommended-seven-sink-layout-at-60-mhz).
+These early measurements compare the original rule engine against Reactive. For the current implementation, use the [Autonomous Link results](link/LINK.md#verified-results).
 
 The portable RTL, IHP SRAM-backed RTL, and zero-delay mapped netlist passed the collision test at all 16 arrival phases. The lane 0 edge won against a coincident timeout, and the following edge acted on the new state one clock later. Lane 1 completed its outstanding SRAM lookup during that sequence. A separate test forced two simultaneous SRAM misses, verified their retirement order and destination, and observed one explicit same-lane drop.
 
@@ -321,3 +377,31 @@ python3 lead/clock_wires.py \
   /path/to/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.nom.spef \
   build/spi-comparison/counts.json
 ```
+
+### Sparse table loading
+
+Both lanes must be stopped. The default remains a full load. Add `--frames` to
+prefix each address/value line with opcode 3 for zero-extended bytes or 1 for
+full words. Adjacent pairs share one address write. The hardware is unchanged.
+
+* Use `--previous retained.bin` only with an exact copy of the selected bank.
+  After power loss, an interrupted load or another program using that bank,
+  reload in full. Patches write both bytes of each changed pair.
+* Use `--commands keys.bin` only for a closed set of direct commands. Supply
+  one binary byte per reachable command. Unlisted pairs retain arbitrary data,
+  potentially including previous replies. There is no hardware guard. Feedback
+  mode rejects this option because its keys depend on earlier responses.
+
+| Mode 0 with CRC-8 bytes as direct data | Setup beats | First N at or below original FIFO traffic |
+|---|---:|---:|
+| Original full writes | 1,540 | 368 |
+| Full table, mixed widths | 1,486 | 355 |
+| Only keys 0–7 reachable | 122 | 14 |
+| Only keys 1, 17, 33, 49 reachable | 137 | 18 |
+| Identical retained table, reconfigure lane | 73 | 4 |
+
+Counts compare against the documented FIFO cost of 68 + 4N for N ≥ 4.
+Using byte writes for FIFO pin setup too saves six beats, moving the eight-key
+case to 15 bytes. Run `python3 lead/test_sparse.py` for the cost and pair checks.
+The dual lookup sweep patches four corrupted words, then checks every key while
+the second lane computes CRC. These are traffic counts, not board measurements.

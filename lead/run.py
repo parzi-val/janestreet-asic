@@ -171,10 +171,16 @@ def lookahead_sweep(sim, label):
             name = f"lookup-{mode}-{'dual' if dual else 'cold'}"
             writes = lookup_writes(mode, table, seed=0x96)
             if dual:
-                writes += lookup_writes(mode, crc8_table(), feedback=True, lane=1)
+                # Poison separated pairs, then patch the retained bank through the pins.
+                old = bytearray(table)
+                for key in (0, 3, 32, 254, 255):
+                    old[key] ^= 0xff
+                writes = (lookup_writes(mode, old) +
+                          lookup_writes(mode, crc8_table(), feedback=True, lane=1) +
+                          lookup_writes(mode, table, seed=0x96, previous=old))
             program = BUILD / f"{name}.txt"
             (ROOT / program).write_text("".join(f"{addr:02x} {data:08x}\n" for addr, data in writes))
-            options = ["+dual_lookup"] if dual else []
+            options = ["+dual_lookup", "+compact_load"] if dual else []
             output = simulate(sim, f"{label}-{name}", f"+spi_mode={mode}", f"+spi_program={program}",
                               "+spi_half_ps=66664", "+pad_ps=5000", "+lookahead", *options)
             if "LOOKAHEAD PASS" not in output:
@@ -471,8 +477,8 @@ def main():
             "candidate_core core", "resident_controller core", 1))
         prototype[prototype.index(WRAPPER)] = wrapper
         prototype.insert(0, "-DRESIDENT_CONTROLLER")
-        prototype.extend(["experiments/lookahead-controller/link_rx.v",
-                          "experiments/lookahead-controller/resident_controller.v",
+        prototype.extend(["lead/link/link_rx.v",
+                          "lead/link/resident_controller.v",
                           "experiments/shifter/rtl/candidate_core.v"])
     prototype_sram = ["-DRULES_IHP_SRAM", *prototype]
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
