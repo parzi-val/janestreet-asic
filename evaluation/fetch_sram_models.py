@@ -4,7 +4,10 @@
 import argparse
 from hashlib import sha256
 from pathlib import Path
-from urllib.request import urlopen
+if __package__:
+    from .download import read_url
+else:
+    from download import read_url
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "e73adb4045731ddec21634146d536380057f6a26"
@@ -27,8 +30,7 @@ def fetch(destination):
             if sha256(path.read_bytes()).hexdigest() != expected:
                 raise ValueError(f"Existing SRAM model has an unexpected checksum: {path}")
             continue
-        with urlopen(f"{SOURCE}/{name}", timeout=30) as response:
-            data = response.read()
+        data = read_url(f"{SOURCE}/{name}")
         if sha256(data).hexdigest() != expected:
             raise ValueError(f"Downloaded SRAM model has an unexpected checksum: {name}")
         staged = path.with_suffix(".v.download")
