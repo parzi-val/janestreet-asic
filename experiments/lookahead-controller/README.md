@@ -1,6 +1,9 @@
 # Selectable shifter on Resident Lookahead
 
-This branch adds the original Controller's mode register and shifter to the
+This branch also includes the [autonomous link experiment](LINK.md) in
+mode 2. The measurements below describe the earlier two-mode layout.
+
+The original combined experiment adds the original Controller's mode register and shifter to the
 Lookahead build with byte frames and FIFO exchange. One engine at a time
 owns the pins. Write 1 to 0x38 for the shifter or 0 for Resident. Both must
 be idle with outputs released. Reset selects Resident.
