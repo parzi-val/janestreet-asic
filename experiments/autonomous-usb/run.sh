@@ -36,5 +36,7 @@ for model in "${models[@]}"; do
             fi
         done
     done
-    vvp "$build/$model.vvp" +autonomous_usb +reply_address_1 +ppm=15000 +valid_eop_ps=680000
+    for target in reply_address_1 reply_stuffed_token; do
+        vvp "$build/$model.vvp" +autonomous_usb "+$target" +ppm=15000 +valid_eop_ps=680000
+    done
 done

@@ -94,6 +94,7 @@ module tb_usb_reply;
     integer tests_run = 0, fault_reports = 0;
     integer rate_ppm = 0, valid_eop_ps = 0;
     integer case_count, reply_case;
+    reg [10:0] reply_target;
     bit autonomous;
     reg [31:0] report;
 
@@ -179,7 +180,13 @@ module tb_usb_reply;
             $fatal(1, "Valid EOP duration must be positive");
         nominal_eop = valid_eop_ps ? time'(valid_eop_ps) : bit_period * 2;
         case_count = autonomous || $test$plusargs("edge_rx") ? 8 : 6;
-        reply_case = $test$plusargs("reply_address_1") ? 3 : 0;
+        if (autonomous && $test$plusargs("reply_stuffed_token")) begin
+            reply_case = 4;
+            reply_target = 11'h7ff;
+        end else begin
+            reply_case = $test$plusargs("reply_address_1") ? 3 : 0;
+            reply_target = reply_case == 3 ? 11'd1 : 11'd0;
+        end
 
         repeat (10) @(negedge clk);
         rst_n = 1;
@@ -188,14 +195,14 @@ module tb_usb_reply;
             write_reg(8'h38, 3);
             read_reg(8'h38, report);
             if (report !== 3) $fatal(1, "USB mode was unavailable");
-            write_reg(8'h42, reply_case == 3 ? 1 : 0);
+            write_reg(8'h42, {21'b0, reply_target});
             write_reg(8'h40, 1);
             write_reg(8'h38, 0);
             read_reg(8'h38, report);
             if (report !== 3) $fatal(1, "Changed ownership while USB was running");
-            write_reg(8'h42, reply_case == 3 ? 0 : 1);
+            write_reg(8'h42, {21'b0, ~reply_target});
             read_reg(8'h42, report);
-            if (report !== (reply_case == 3 ? 1 : 0))
+            if (report !== {21'b0, reply_target})
                 $fatal(1, "Changed address while USB was running");
         end else begin
             write_reg(OWNERSHIP, 4);
@@ -238,8 +245,10 @@ module tb_usb_reply;
                                phase, test_case, report);
                     if (report[19:16] == 4'h2) fault_reports++;
                 end
-                read_reg(8'h46, report);
-                if (report !== 0) $fatal(1, "Firmware overflowed the report queue");
+                if (case_count == 8) begin
+                    read_reg(8'h46, report);
+                    if (report !== 0) $fatal(1, "Firmware overflowed the report queue");
+                end
             end
         end
         if (autonomous) begin

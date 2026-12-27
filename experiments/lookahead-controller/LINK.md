@@ -104,3 +104,6 @@ checks.
 The later recovery and ring stress fixtures passed in portable and SRAM
 RTL simulation. They were added after this layout run. No physical board
 measurements have been made.
+
+The [low-speed USB experiment](../autonomous-usb/README.md) adds an
+optional mode 3 that answers configured IN tokens with NAK at 60 MHz.
