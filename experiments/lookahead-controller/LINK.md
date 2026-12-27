@@ -82,3 +82,25 @@ For the existing Resident and shifter regressions run
 `python3 lead/run.py --native --fifo-exchange --lookahead --controller`.
 The Resident electrical workflow stages this branch's combined design,
 then runs the routed tests against its exact submission netlist.
+
+## Verified results
+
+The [8×4 Tiny Tapeout build](https://github.com/parzi-val/janestreet-asic/actions/runs/52082975622)
+at `065c151` passed precheck, timing, electrical checks, routing, LVS, power
+connectivity and routed functional replay. Standard cells and SRAM occupy
+0.321153 mm², up 17.2% from [Gated Combined](https://github.com/parzi-val/janestreet-asic/actions/runs/52049602501).
+At 60 MHz the worst setup and hold margins were +4.884 ns and +0.114 ns.
+Fanout, capacitance and slew violation counts were all zero.
+
+The routed receiver passed the adaptive, malformed training and rate range
+fixtures at both 30 and 60 MHz. After a change from 125 to 250 kbaud it
+reported the first verified packet 10,211 cycles after training began at
+60 MHz (170.2 µs) and 5,111 cycles at 30 MHz (170.4 µs). The host stayed
+idle during the burst. Both runs delivered two valid packets, rejected
+the corrupt and duplicate packets and reported a two-packet gap starting
+at sequence 255. The same layout passed 29 shifter and eight Lookahead
+checks.
+
+The later recovery and ring stress fixtures passed in portable and SRAM
+RTL simulation. They were added after this layout run. No physical board
+measurements have been made.
