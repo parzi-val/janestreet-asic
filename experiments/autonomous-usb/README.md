@@ -59,6 +59,11 @@ python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames \
 python3 experiments/lookahead-controller/stage.py build/tt-autonomous-usb --usb
 ```
 
+The Resident electrical workflow enables USB and replays the same pin
+fixture on the final submission netlist. After `lead/run.py` stages the
+netlist and functional cell models for the resident replay, run
+`bash experiments/autonomous-usb/run.sh --routed` to repeat the USB replay.
+
 The staged RTL replay with IHP integrated clock-gate and SRAM functional
 models passed the −1.5% peer-rate sweep with the 680 ns delimiter. Evidence
 covers one transaction on simulated digital pads. Routing, board electrical
