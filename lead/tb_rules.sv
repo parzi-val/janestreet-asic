@@ -34,7 +34,7 @@ module tb_rules;
         board_meta <= board_uo;
         board_reply <= board_meta;
     end
-    bit check_uart_pins, use_onewire_bus, use_i2c_bus, i2c_ack_high;
+    bit check_receive_pin, use_onewire_bus, use_i2c_bus, i2c_ack_high;
     bit uart_tx_active, mirror_spi;
     // A second target can listen to the same command and drive a separate reply.
     wire [3:0] upper_inputs = mirror_spi ? {gpio[3], gpio[2], 1'b0, gpio[0]} : gpio[7:4];
@@ -48,8 +48,8 @@ module tb_rules;
     assign #(pad_ps) output_pads = out;
     assign #(pad_ps) enable_pads = oe;
     always @(oe[0])
-        if (check_uart_pins && oe[0] !== 0)
-            $fatal(1, "UART drives GPIO0 while receiving");
+        if (check_receive_pin && oe[0] !== 0)
+            $fatal(1, "DUT drives GPIO0 while receiving");
     always @(enable_pads[0] or output_pads[0])
         if (use_onewire_bus && enable_pads[0] && output_pads[0] !== 0)
             $fatal(1, "1-Wire drives DQ high");
@@ -810,7 +810,7 @@ module tb_rules;
         gpio[0] = 1;
         gpio[7] = 1;    // always-active qualify pin for rule_serial
         load_uart_rules();
-        check_uart_pins = 1;
+        check_receive_pin = 1;
         if (oe[0] !== 0) $fatal(1, "UART drives GPIO0 before START");
         write_reg(8'h00, 1);
         repeat (4) @(negedge clk);
@@ -880,7 +880,7 @@ module tb_rules;
         gpio[0] = 1;
         gpio[7] = 1;
         load_uart_rules();
-        check_uart_pins = 1;
+        check_receive_pin = 1;
         if (oe[0] !== 0) $fatal(1, "UART echo drives its RX pin before START");
         write_reg(8'h00, 1);
         write_reg(8'h10, 1);
@@ -1200,6 +1200,57 @@ module tb_rules;
         $display("PIO REPLAY PASS bits=%0d pad_ps=%0d", n, pad_ps);
     endtask
 
+    task automatic autonomous_link_replay;
+        string trace, output_file;
+        integer input_fd, output_fd, level, cycles, cycle_ps, scanned;
+        reg [31:0] config_word, timeout_word, status, dropped, report, stamp;
+        if (!$value$plusargs("link_trace=%s", trace) ||
+            !$value$plusargs("link_reply=%s", output_file) ||
+            !$value$plusargs("link_cycle_ps=%d", cycle_ps) || cycle_ps < 1 ||
+            !$value$plusargs("link_config=%h", config_word) ||
+            !$value$plusargs("link_timeout=%h", timeout_word))
+            $fatal(1, "Missing or invalid Autonomous Link replay arguments");
+        input_fd = $fopen(trace, "r");
+        output_fd = $fopen(output_file, "w");
+        if (!input_fd || !output_fd) $fatal(1, "Cannot open Autonomous Link replay files");
+
+        write_reg(8'h38, 2);
+        expect_reg(8'h38, 2);
+        expect_reg(8'h41, 0);
+        if (oe[0] !== 0) $fatal(1, "Receiver did not release GPIO0");
+        check_receive_pin = 1;
+        gpio[0] = 1;
+        write_reg(8'h42, config_word);
+        write_reg(8'h43, timeout_word);
+        write_reg(8'h40, 1);
+        expect_reg(8'h41, 1);
+        scanned = $fscanf(input_fd, "%d %d", level, cycles);
+        while (scanned == 2) begin
+            if (level < 0 || level > 1 || cycles < 1)
+                $fatal(1, "Invalid Autonomous Link waveform");
+            gpio[0] = level[0];
+            #(64'(cycles) * cycle_ps);
+            scanned = $fscanf(input_fd, "%d %d", level, cycles);
+        end
+        if (!$feof(input_fd)) $fatal(1, "Invalid Autonomous Link trace %s", trace);
+        $fclose(input_fd);
+
+        write_reg(8'h40, 2);
+        read_reg(8'h46, dropped);
+        $fdisplay(output_fd, "%08h", dropped);
+        read_reg(8'h41, status);
+        for (integer i = 0; i < 64 && status[1]; i++) begin
+            read_reg(8'h45, report);
+            read_reg(8'h48, stamp);
+            $fdisplay(output_fd, "%08h %08h", stamp, report);
+            read_reg(8'h41, status);
+        end
+        $fclose(output_fd);
+        if (status !== 0) $fatal(1, "Receiver did not stop and drain: %h", status);
+        write_reg(8'h38, 0);
+        expect_reg(8'h38, 0);
+    endtask
+
     integer half, spi_mode, spi_half_ps;
     string vcd_path;
     initial begin
@@ -1215,6 +1266,8 @@ module tb_rules;
         repeat (6) @(negedge clk);
         if ($test$plusargs("controller")) begin
             controller_replay();
+        end else if ($test$plusargs("autonomous_link")) begin
+            autonomous_link_replay();
         end else if ($test$plusargs("exchange_guards")) begin
             exchange_guards();
         end else if ($value$plusargs("spi_mode=%d", spi_mode)) begin

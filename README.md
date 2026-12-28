@@ -12,7 +12,7 @@ Autonomous Link is a reprogrammable protocol emulator. The host selects one of t
 
 Switch only while idle with pins released. Mode 2 reuses the response-table SRAM. Reload tables after leaving it.
 
-[Design and register map](lead/README.md) · [Board demo](lead/board/README.md) · [Verified layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52082975622) · [All candidates](#all-candidates) · [Project structure](#project-structure)
+[Design and register map](lead/README.md) · [Protocol compiler](lead/compiler/README.md) · [Board demo](lead/board/README.md) · [Verified layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52082975622) · [All candidates](#all-candidates) · [Project structure](#project-structure)
 
 ## Why Autonomous Link leads
 
@@ -39,6 +39,15 @@ The key tradeoff is flexibility. A table consumes half of the shared SRAM per la
 | Other pin tests | UART receive, transmit and echo, 1-Wire reset and presence, and a 20 Mb/s pulse stream |
 
 These results come from layout reports and simulation. **Physical board measurements are pending.** USB token recognition and Ethernet remain outside the signed design’s verified scope.
+
+The [RP2350B receiver self-test](lead/board/README.md) produced all eight expected reports with zero drops in a replay of the assembled transmitter against the routed chip. The signed revision has [two known receiver edge cases](https://github.com/parzi-val/janestreet-asic/pull/23). STOP during a report can leave a gap without its packet, and malformed training can suppress a silence alert with very close timeout settings. Let traffic settle before STOP and use the supplied timeout defaults.
+
+## Separate protocol experiments
+
+| Experiment | Simulation evidence | Still open |
+|---|---|---|
+| [Low-speed USB responder](https://github.com/parzi-val/janestreet-asic/tree/15e0120/experiments/autonomous-usb) | 3,072 tokens across two memory builds, 384 expected NAKs and 1,920 malformed requests rejected | Enumeration, physical layout and host testing |
+| [10 Mb/s Ethernet](https://github.com/parzi-val/janestreet-asic/tree/199c030/experiments/ethernet-10base-t) | Standalone Manchester transmit and receive, FCS, minimum and maximum frames, 48 receive timing cases in RTL and synthesized simulation | Integration, physical timing and cable testing |
 
 ## All candidates
 

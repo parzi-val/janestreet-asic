@@ -53,7 +53,8 @@ link.arm(host, clock_hz=60000000, pin=6)
 reports, dropped = link.stop(host)
 ```
 
-Use `link.drain(host)` during a long run to avoid filling the ring. Each
+The [single-board demonstration](../board/README.md#single-board-autonomous-link-demonstration)
+drives the receiver locally from the RP2350B. Use `link.drain(host)` during a long run to avoid filling the ring. Each
 result includes the 16-bit core tick count at report creation, modulo 65536.
 Subtract timestamps modulo 65536 only for intervals shorter than one wrap.
 
