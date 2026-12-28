@@ -12,7 +12,7 @@ Autonomous Link is a reprogrammable protocol emulator. The host selects one of t
 
 Switch only while idle with pins released. Mode 2 reuses the response-table SRAM. Reload tables after leaving it.
 
-[Design and register map](lead/README.md) · [Board demo](lead/board/README.md) · [Verified layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52082975622) · [All candidates](#all-candidates) · [Project structure](#project-structure)
+[Design and register map](lead/README.md) · [Protocol compiler](lead/compiler/README.md) · [Board demo](lead/board/README.md) · [Verified layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52082975622) · [All candidates](#all-candidates) · [Project structure](#project-structure)
 
 ## Why Autonomous Link leads
 

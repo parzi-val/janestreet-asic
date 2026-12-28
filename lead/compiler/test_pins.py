@@ -39,7 +39,7 @@ def _pin_cases():
 
 def _simulate(workdir, name, models=()):
     sources = [*sorted((ROOT / "lead/rtl").glob("*.v")),
-               *sorted((ROOT / "experiments/lookahead-controller").glob("*.v")),
+               *sorted((ROOT / "lead/link").glob("*.v")),
                ROOT / "experiments/shifter/rtl/candidate_core.v"]
     wrapper = workdir / "combined.v"
     wrapper.write_text((ROOT / "shared/tt_um_js_protocol_emulator.v").read_text()
