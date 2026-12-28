@@ -1,6 +1,6 @@
 # Autonomous Link board guide
 
-This guide covers the current lead. The [design guide](https://github.com/parzi-val/janestreet-asic/tree/main/lead) explains the lane registers and the [repository overview](https://github.com/parzi-val/janestreet-asic#all-candidates) compares the candidates. Use the single-board CRC demo first. The remaining demos use an external peer.
+This guide covers the current lead. The [design guide](https://github.com/parzi-val/janestreet-asic/tree/main/lead) explains the lane registers and the [repository overview](https://github.com/parzi-val/janestreet-asic#all-candidates) compares the candidates. Use the single-board receiver and CRC demos first. The SPI FIFO and I²C/UART demos use an external peer.
 
 ## Current board validation
 
@@ -26,7 +26,7 @@ The [60 MHz, 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/r
 | Concurrent I²C and UART TX | Address 0x42 returned a7a7 at 100 and 400 kHz while UART sent 4200a5ff at 115200 baud. |
 | Physical throughput | Pending hardware. The gate tests use functional models with external pin delays. Static timing is a separate check. |
 
-For the first trial use the single-board CRC demo. It needs no external controller. Use FIFO mode to exchange arbitrary bytes with a separate peer.
+Use FIFO mode to exchange arbitrary SPI bytes with a separate peer.
 
 ## Set up the Tiny Tapeout board
 
@@ -55,6 +55,45 @@ host = ResidentHost(tt)
 ```
 
 Use `host.close()` between trials and before changing the wiring or project. A transfer timeout also holds Resident in reset. Recreate the host and load the demo again after reset.
+
+## Single-board Autonomous Link demonstration
+
+Use the Autonomous Link DUT and a fresh `ResidentHost` configured above.
+Disconnect external drivers from `uio[0]` (RP2350B GPIO25). Copy
+`autonomous_link.py` and `autonomous_selftest.py` from this directory to the
+board alongside `resident_host.py` and `resident_frames.py`.
+
+```python
+from autonomous_selftest import link_selftest
+try:
+    reports, dropped = link_selftest(host)
+    print(reports)
+finally:
+    host.close()
+```
+
+PIO1 state machine 6 and one DMA channel drive GPIO25 at 125 and 250 kbaud
+while the host programming link stays idle. The test checks the measured
+periods, two valid packets, a corrupt CRC, a two-sequence gap across wrap,
+a duplicate and a silence report. Expect
+`Autonomous Link PASS, eight reports, zero dropped`. The result includes the
+timestamp of each report. The receiver stops and relinquishes SRAM to
+Resident, and the RP2350 returns GPIO25 to input. Reload Resident tables
+before using them again. For a 30 MHz project clock, pass
+`clock_hz=30_000_000`.
+
+To reproduce the 60 MHz functional replay, use Icarus Verilog, the netlist
+from run 52082975622, its IHP standard-cell Verilog files and MicroPython
+v1.24.1's `ports/rp2/modules/rp2.py`.
+
+```sh
+python3 lead/board/replay_autonomous.py "$net" "$cells" "$assembler" build/link-board
+```
+
+The replay assembles the board program, interprets its instructions with
+ready DMA and drives the resulting waveform into the routed DUT with a 5 ns
+input pad delay. It checks the same eight reports and the SRAM handoff.
+Physical board measurements are pending.
 
 ## Single-board CRC demonstration
 
