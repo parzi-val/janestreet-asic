@@ -41,7 +41,7 @@ module reactive_candidate (
     candidate_core streaming (
         .clk(clk), .rst_n(rst_n), .host_wr(host_wr && stream_access),
         .host_rd(host_rd && stream_access), .host_addr(stream_address), .host_wdata(host_wdata),
-        .host_rdata(stream_data), .gpio_in(gpio_in), .gpio_out(stream_out), .gpio_oe(stream_oe)
+        .host_rdata(stream_data), .gpio_in(gpio_in), .gpio_out(stream_out), .gpio_oe(stream_oe), .busy()
     );
 
     reactive_engine reaction (
