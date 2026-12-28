@@ -102,6 +102,28 @@ foreach inst [$block getInsts] {
         lassign [lrange [$pin getAvgXY] end-1 end] x y
         lappend loads [list $x $y $pin]
     }
+    # Routing added two and five protection diodes on the six-load
+    # branches downstream of the SRAM output buffers (bits 7 and 15).
+    # Group nearby sinks before routing so each half has diode headroom.
+    if {$port eq "X" && [llength $loads] == 6} {
+        set upstream [[$inst findITerm A] getNet]
+        if {$upstream ne "NULL" && [string match resident_DOUT_*_net [$upstream getName]]} {
+            set ordered [lsort -integer -index 0 $loads]
+            foreach offset {0 3} {
+                set group {}
+                set x 0
+                set y 0
+                foreach item [lrange $ordered $offset [expr {$offset + 2}]] {
+                    lassign $item px py receiver
+                    incr x $px
+                    incr y $py
+                    lappend group $receiver
+                }
+                branch resident_split_[incr split] $net $group [expr {$x/3}] [expr {$y/3}]
+            }
+            continue
+        }
+    }
     if {[llength $loads] < 7} { continue }
     if {[llength $loads] == 7 && $port eq "X"} {
         set points $loads
