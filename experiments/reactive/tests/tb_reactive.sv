@@ -379,6 +379,9 @@ module tb_reactive;
         $display("METRIC all 32 SPI clocks during an unchanged 1-Wire presence pulse");
     endtask
 
+`ifdef AUTONOMOUS_LINK
+    `include "lead/link/link_tests.svh"
+`endif
     string scenario, program_path, spi_path;
 `ifdef RESIDENT_DUAL_RATE
     `include "lead/dual_rate.svh"
@@ -390,12 +393,32 @@ module tb_reactive;
         repeat (6) @(negedge clk);
         rst_n = 1;
         repeat (6) @(negedge clk);
+`ifdef AUTONOMOUS_LINK
+        write_reg(8'h38, 2);
+        read_reg(8'h38, stop_status);
+        if (stop_status !== 2) $fatal(1, "Link mode not selected");
+        begin
+            integer fd;
+            reg [7:0] address;
+            reg [31:0] value;
+            fd = $fopen(program_path, "r");
+            if (!fd) $fatal(1, "Missing receiver configuration");
+            while ($fscanf(fd, "%h %h", address, value) == 2)
+                write_reg(address, value);
+            $fclose(fd);
+        end
+`else
         write_reg(8'h20, 32'h40);
         read_reg(8'h20, stop_status);
         if (stop_status !== 32'h40) $fatal(1, "Reactive ownership not configured");
         load_program(program_path, 8'h40);
+`endif
         if (scenario == "adaptive" || scenario == "fixed" || scenario == "training")
             adaptive_test(scenario == "fixed", scenario == "training");
+`ifdef AUTONOMOUS_LINK
+        else if (scenario == "stress") link_stress();
+        else if (scenario == "recovery") link_recovery();
+`endif
         else if (scenario == "range")
             rate_range_test();
         else if (scenario == "sensor" || scenario == "sensor_bad" || scenario == "overflow")

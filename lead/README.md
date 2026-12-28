@@ -1,6 +1,13 @@
-# Resident Lookahead
+# Autonomous Link
 
-**Current lead** · [All candidates](../README.md#all-candidates) · [Host programming](#host-programming) · [Board demo](board/README.md) · [Layout results](#recommended-seven-sink-layout-at-60-mhz)
+**Current lead** · [All candidates](../README.md#all-candidates) · [Host programming](#host-programming) · [Board demo](board/README.md) · [Layout results](link/LINK.md#verified-results)
+
+The [verified 8×4 layout](link/LINK.md#verified-results) combines three modes.
+Register `0x38` selects the engine when all engines are stopped and outputs
+released. Reset selects Resident Lookahead (0). Select the [programmable
+shifter](../experiments/shifter/README.md) with 1 and the [trained receiver](link/LINK.md)
+with 2. Only one mode owns the pins at a time. The receiver overwrites
+Resident SRAM. Reload rules and tables after switching back.
 
 ## Design philosophy
 
@@ -10,6 +17,7 @@ Keep time-critical replies on the chip. The host chooses the program, pin assign
 
 | Path | Role |
 |---|---|
+| [link/](link/LINK.md) | Mode selector, receiver, shared-memory reports and layout staging |
 | [rtl/](rtl/) | Two lanes, shared SRAM arbitration and serial actions |
 | [lookahead_program.py](lookahead_program.py) | Compile a 256-byte response table or running CRC into host writes |
 | [run.py](run.py) and [tb_rules.sv](tb_rules.sv) | Exercise pin timing, collisions, protocols and host transactions |
@@ -20,16 +28,15 @@ Run commands from the repository root. The [quick start](../README.md#run-the-le
 
 ## Shared demo coverage
 
-| Reactive demo | Resident on unchanged portable RTL | Work left to the host |
+| Reactive demo | Verified scope | Work left to the host |
 |---|---|---|
 | [RC-5 holdout](RC5.md) | Three valid frames and one missing midpoint, one lane | Poll state, group bits, reject malformed frames |
-| [Serial recovery](DUAL_RATE.md) | Both valid packets across a rate change, both lanes | Drain FIFOs, select rate, check CRC, detect gaps and duplicates |
+| [Autonomous receiver](link/LINK.md) | Measured period, CRC, gap and duplicate detection | Set bounds once and drain timestamped events afterward |
+| [Two-rate control](DUAL_RATE.md) | Both valid packets across a rate change, both lanes | Drain FIFOs, select rate, check CRC, detect gaps and duplicates |
 | Driver faults | 1-Wire reset and presence only | Full sensor and driver retry sequence remains unported |
 | Low-speed USB | No verified IN-to-NAK path | Token validation and timed reply remain unported |
 
-The first two rows reuse Reactive's waveforms at 30 and 60 MHz. Reactive runs
-those sequences with the host idle. Keep the host-assisted trials separate
-when comparing autonomous capability.
+The RC-5 and two-rate control demos poll the lanes. Mode 2 runs the trained packet sequence without host intervention.
 
 ## Pin-event rules
 
@@ -37,7 +44,7 @@ Two programmable lanes observe synchronized GPIO edges and timer expiry. Each la
 
 An edge takes priority when it coincides with a timer expiry. A lane with an outstanding miss counts any subsequent event as dropped, including events on the retirement clock. The lane resumes with the returned state. Program each reachable SRAM miss before starting. The SRAM data and resident rule payloads survive logic reset only when the chip remains powered. Reset clears rule valid bits and releases both outputs.
 
-## Recommended seven-sink layout at 60 MHz
+## Earlier Resident seven-sink layout at 60 MHz
 
 The [seven-sink layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten prechecks, the routed protocol suite and the RP2350 controller replay. It has zero fanout, capacitance and slew violations in all three corners and +5.982 ns setup and +0.106 ns hold slack. The same 8×4 footprint holds 0.180557 mm² of cells and SRAM. The clock power estimate fell 7.0% relative to the four-sink repair. The `--repair` export uses this setting. See the [board guide](board/README.md) for the pinned archive.
 
@@ -48,7 +55,7 @@ layouts. Gating the 496 rule payload bits between programming writes reduced
 estimated table-mode load energy from 1,164 to 729 pJ per byte. Gating the
 optional shifter too brings the larger design to 799 pJ per byte. Both gated
 variants passed physical checks and routed replay on their experiment branches.
-The default build here remains the seven-sink layout documented above.
+These measurements predate the addition of the mode 2 receiver.
 
 ## Selectable shifter comparison
 
@@ -162,7 +169,7 @@ Framed transmit advances one symbol on each timeout. A loaded rule reloads the t
 
 ## Results
 
-These early measurements compare the original rule engine against Reactive. For the current implementation, use the [seven-sink layout](#recommended-seven-sink-layout-at-60-mhz).
+These early measurements compare the original rule engine against Reactive. For the current implementation, use the [Autonomous Link results](link/LINK.md#verified-results).
 
 The portable RTL, IHP SRAM-backed RTL, and zero-delay mapped netlist passed the collision test at all 16 arrival phases. The lane 0 edge won against a coincident timeout, and the following edge acted on the new state one clock later. Lane 1 completed its outstanding SRAM lookup during that sequence. A separate test forced two simultaneous SRAM misses, verified their retirement order and destination, and observed one explicit same-lane drop.
 

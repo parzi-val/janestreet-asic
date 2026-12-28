@@ -21,7 +21,10 @@ proc branch {name source receivers x y} {
     $buf setPlacementStatus PLACED
 }
 
-set root [$block findInst clkbuf_0_clk_regs]
+set root_index 0
+foreach root [$block getInsts] {
+if {![string match clkbuf_0_* [$root getName]]} { continue }
+incr root_index
 set clk [[$root findITerm X] getNet]
 set loads {}
 foreach pin [$clk getITerms] {
@@ -31,6 +34,7 @@ foreach pin [$clk getITerms] {
     }
 }
 # Group the first-level sinks into quadrants with equal buffer depth.
+if {[llength $loads] <= 7} { continue }
 if {[llength $loads] ni {8 16}} { error "Recheck clock grouping for this placement" }
 set loads [lsort -integer -index 0 $loads]
 set quarter [expr {[llength $loads]/4}]
@@ -46,15 +50,22 @@ foreach half [list 0 [expr {2*$quarter}]] {
             incr y $py
             lappend group $pin
         }
-        branch resident_clock_${half}_$row $clk $group [expr {$x/$quarter}] [expr {$y/$quarter}]
+        branch resident_clock_${root_index}_${half}_$row $clk $group [expr {$x/$quarter}] [expr {$y/$quarter}]
     }
+}
+
 }
 
 set ram [$block findInst core.sram]
 set box [$ram getBBox]
 set gap [expr {6 * [$block getDbUnitsPerMicron]}]
 foreach pin [$ram getITerms] {
-    if {![regexp {^A_(DIN|DOUT)\[([0-9]+)\]$} [[$pin getMTerm] getName] _ dir bit]} { continue }
+    set name [[$pin getMTerm] getName]
+    if {[regexp {^A_(MEN|REN|WEN)$} $name _ dir]} {
+        set bit 0
+    } elseif {![regexp {^A_(DIN|DOUT)\[([0-9]+)\]$} $name _ dir bit]} {
+        continue
+    }
     set net [$pin getNet]
     lassign [lrange [$pin getAvgXY] end-1 end] x y
     # Stay outside the macro on the edge carrying its data pins.
@@ -72,6 +83,49 @@ foreach pin [$ram getITerms] {
     }
     if {[llength $sinks]} { branch resident_${dir}_$bit $net $sinks $x $y }
 }
+# Routing adds antenna diodes after this step. Reserve a load on long
+# seven-sink signals. The first failing spans were 428–613 microns.
+set threshold [expr {350 * [$block getDbUnitsPerMicron]}]
+set split 0
+foreach inst [$block getInsts] {
+    # Small inverters can also receive a diode after global routing.
+    switch -- [[$inst getMaster] getName] {
+        sg13cmos5l_buf_1 { set port X }
+        sg13cmos5l_inv_1 { set port Y }
+        default { continue }
+    }
+    set net [[$inst findITerm $port] getNet]
+    if {$net eq "NULL" || [$net getSigType] ne "SIGNAL"} { continue }
+    set loads {}
+    foreach pin [$net getITerms] {
+        if {[$pin getIoType] ne "INPUT"} { continue }
+        lassign [lrange [$pin getAvgXY] end-1 end] x y
+        lappend loads [list $x $y $pin]
+    }
+    if {[llength $loads] < 7} { continue }
+    if {[llength $loads] == 7 && $port eq "X"} {
+        set points $loads
+        lassign [lrange [[$inst findITerm X] getAvgXY] end-1 end] x y
+        lappend points [list $x $y]
+        set span 0
+        foreach axis {0 1} {
+            set sorted [lsort -integer -index $axis $points]
+            incr span [expr {[lindex $sorted end $axis] - [lindex $sorted 0 $axis]}]
+        }
+        if {$span < $threshold} { continue }
+    }
+    set group {}
+    set x 0
+    set y 0
+    foreach item [lrange [lsort -integer -index 0 $loads] 0 3] {
+        lassign $item px py receiver
+        incr x $px
+        incr y $py
+        lappend group $receiver
+    }
+    branch resident_split_[incr split] $net $group [expr {$x/4}] [expr {$y/4}]
+}
+puts "Split $split branches for antenna headroom"
 global_connect
 source $::env(SCRIPTS_DIR)/openroad/common/dpl.tcl
 check_placement -verbose
