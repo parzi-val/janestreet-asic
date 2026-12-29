@@ -50,6 +50,10 @@ class CompilerTests(unittest.TestCase):
             ((Rule("idle", Event.RISE, "idle", Drive.HIGH),), {"open_drain": True}, "open-drain"),
             ((Rule("*", Event.FALL, "idle"), Rule("idle", Event.FALL, "idle", sram=True)),
              {}, "shadowed"),
+            ((Rule("idle", Event.TIMEOUT, "idle", check_start=True, sram=True),),
+             {"serial": Serial(2, 3, framing="tx")}, "framed RX SRAM timeout"),
+            ((Rule("idle", Event.TIMEOUT, "idle", check_start=True),),
+             {"serial": Serial(2, 3, framing="rx")}, "framed RX SRAM timeout"),
         )
         for rules, config, message in tests:
             with self.subTest(message=message), self.assertRaisesRegex(CompileError, message):

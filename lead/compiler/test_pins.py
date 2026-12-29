@@ -27,6 +27,8 @@ def _pin_cases():
         timing = (f"+uart_bit_clocks={clocks}",)
         tx = uart_tx(bytes.fromhex("4200a5ff"), baud)
         yield f"uart-rx-{baud}", "uart", (uart_rx(baud),), "UART PASS", timing + ("+uart_test",)
+        yield (f"uart-start-{baud}", "uart", (uart_rx(baud),), "UART START PASS",
+               timing + ("+uart_start_test",))
         yield f"uart-tx-{baud}", "uart", (tx,), "UART TX PASS", timing + ("+uart_tx_test",)
         yield (f"uart-echo-{baud}", "uart", (uart_rx(baud), uart_tx(baud=baud)),
                "UART ECHO PASS", timing + ("+uart_echo_test", "+short_host"))
