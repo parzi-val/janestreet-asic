@@ -103,11 +103,12 @@ foreach inst [$block getInsts] {
     }
     set count [llength $loads]
     if {$count < 5} { continue }
-    # Always split SRAM branches and seven-load inverters. Short local
+    # Always split SRAM branches and seven-load signals. A single
+    # diode can overload even a short seven-load buffer. Short local
     # signals can keep their driver when the spatial extent is small.
     set upstream [[$inst findITerm A] getNet]
     set ram_output [expr {$upstream ne "NULL" && [string match resident_DOUT_*_net [$upstream getName]]}]
-    if {!$ram_output && ($count <= 6 || ($count == 7 && $port eq "X"))} {
+    if {!$ram_output && $count <= 6} {
         set points $loads
         lappend points [lrange [[$inst findITerm $port] getAvgXY] end-1 end]
         set span 0
