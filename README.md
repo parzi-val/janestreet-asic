@@ -24,7 +24,7 @@ The host sets policy and loads programs. The chip handles time-critical edges, i
 2. **Use the last bit to choose a reply.** After seven SPI bits, only two possible command bytes remain. The chip fetches both replies in one 16-bit memory read. The last bit selects the reply for the following byte. The same table can compute a running CRC when the previous result feeds back into the lookup.
 3. **Give the host a choice.** Use the table for predictable replies or the FIFO queues for arbitrary two-way data. On the same 32-byte test, the table needed zero live host transfers and the FIFO needed 132. Each transfer is one request and acknowledgment on the programming link. Loading a full table costs 1,540 transfers with full-width writes. [Sparse loading](lead/README.md#sparse-table-loading) cuts setup to 122 for a device restricted to commands 0–7 with the example response data.
 
-The key tradeoff is flexibility. A table consumes half of the shared SRAM per lane, bypasses that lane’s queues and requires its pin actions to fit in eight rules. Reactive still has the broadest [shared demo coverage](evaluation/README.md#recorded-results). The lead keeps Resident’s two concurrent lanes and adds controller roles and independent recovery in separate modes. The final submission is still open.
+The key tradeoff is flexibility. A table consumes half of the shared SRAM per lane, bypasses that lane’s queues and requires its pin actions to fit in eight rules. Reactive and the experimental hybrid both pass all twelve [shared demo cases](evaluation/README.md#recorded-results). The lead keeps Resident’s two concurrent lanes and adds controller roles and independent recovery in separate modes. The final submission is still open.
 
 ## What we have verified
 

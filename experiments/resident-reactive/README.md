@@ -34,6 +34,6 @@ python3 -m lead.compiler.test_pins --hybrid --models build/sram-models
 bash lead/formal/run.sh
 ```
 
-All 23 compiler pin cases passed on each memory model. The SPI target stream passed modes 0–3 at approximately 7.5 MHz with a modeled 5 ns delay each way. These are simulation results. The [formal checks](../../lead/formal/README.md) cover Resident control including FIFO bounds and SRAM grants. They exclude mode switching, firmware and electrical timing.
+[All 12 shared cases](https://github.com/parzi-val/janestreet-asic/actions/runs/52562854508) passed on both memory models, including the Arduino and DallasTemperature drivers. The USB case covers a low-speed IN-to-NAK exchange only. All 23 compiler pin cases passed on each memory model. The SPI target stream passed modes 0–3 at approximately 7.5 MHz with a modeled 5 ns delay each way. These are simulation results. The [formal checks](../../lead/formal/README.md) cover Resident control including FIFO bounds and SRAM grants. They exclude mode switching, firmware and electrical timing.
 
 The [physical workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/52562849254) stages this variant with `lead/link/stage.py --hybrid`. Check the hardening, electrical, Tiny Tapeout precheck and routed replay jobs separately. The verified Autonomous Link area and timing figures apply only to that earlier layout.
