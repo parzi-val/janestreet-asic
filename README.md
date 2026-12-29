@@ -12,7 +12,7 @@ Autonomous Link is a reprogrammable protocol emulator. The host selects one of t
 
 Switch only while idle with pins released. Mode 2 reuses the response-table SRAM. Reload tables after leaving it.
 
-[Design and register map](lead/README.md) · [Protocol compiler](lead/compiler/README.md) · [Board demo](lead/board/README.md) · [Verified layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52382522190) · [All candidates](#all-candidates) · [Project structure](#project-structure)
+[Design and register map](lead/README.md) · [Protocol compiler](lead/compiler/README.md) · [Board demo](lead/board/README.md) · [Verified layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52477017719) · [All candidates](#all-candidates) · [Project structure](#project-structure)
 
 ## Why Autonomous Link leads
 
@@ -28,8 +28,8 @@ The key tradeoff is flexibility. A table consumes half of the shared SRAM per la
 
 | Check | Autonomous Link result |
 |---|---|
-| Physical layout | IHP CMOS5L, 8×4 Tiny Tapeout tiles, one 256 × 16 SRAM, 0.387077 mm² of cells and SRAM |
-| Timing at 60 MHz | Worst setup margin +5.593 ns and hold margin +0.107 ns across three corners |
+| Physical layout | IHP CMOS5L, 8×4 Tiny Tapeout tiles, one 256 × 16 SRAM, 0.323335 mm² of cells and SRAM |
+| Timing at 60 MHz | Worst setup margin +5.482 ns and hold margin +0.108 ns across three corners |
 | Physical checks | All ten Tiny Tapeout prechecks passed. Zero fanout, capacitance and slew violations. Both power rails connected |
 | SPI target | All four modes at 7.5 MHz. A continuous 266-byte burst ran without host service while the other lane used SRAM |
 | Concurrent operation | Addressed I²C reads at 100 and 400 kHz during 115,200 baud UART transmission |
