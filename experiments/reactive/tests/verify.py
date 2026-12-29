@@ -19,6 +19,8 @@ CASES = (
     ('fixed', 'adaptive_link', ['-D', 'FIXED_PERIOD=8us']),
     ('training', 'adaptive_link', []),
     ('range', 'adaptive_link', []),
+    ('asymmetry', 'adaptive_link', []),
+    ('restart', 'adaptive_link', []),
     ('sensor', 'onewire_sensor', []),
     ('sensor_bad', 'onewire_sensor', ['-D', 'SCRATCH_CRC=0x1d']),
     ('overflow', 'onewire_sensor', []),

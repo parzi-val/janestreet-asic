@@ -121,33 +121,43 @@ module tb_reactive;
         for (integer j=0; j<8; j++) crc_step[j] = msb_crc[7-j];
     endfunction
 
-    task automatic uart_byte(input [7:0] data, input integer period, input bit malformed_sync);
+    task automatic uart_byte(input [7:0] data, input integer period, input bit malformed_sync,
+                             input realtime rise_delay);
+        realtime shift;
         peer_out[6] = 0;
         #(TICK*period);
         for (integer j=0; j<8; j++) begin
+            shift = data[j] && !peer_out[6] ? rise_delay : 0.0;
+            #(shift);
             peer_out[6] = data[j];
-            #(TICK * (period + ((malformed_sync && j==3) ? period/4 : 0)));
+            #(TICK * (period + ((malformed_sync && j==3) ? period/4 : 0)) - shift);
         end
+        shift = peer_out[6] ? 0.0 : rise_delay;
+        #(shift);
         peer_out[6] = 1;
-        #(TICK*period*2);
+        #(TICK*period*2 - shift);
     endtask
 
     task automatic send_frame(input [7:0] seq, input [7:0] payload,
                               input integer period, input bit corrupt_crc, input bit bad_sync,
-                              output integer training_cycle);
+                              output integer training_cycle,
+                              input integer rise_ns = 0, input integer phase = 2);
         reg [7:0] crc;
+        realtime rise_delay;
+        // Logical clocks use CLOCK_HZ while the simulation clock uses TICK ns.
+        rise_delay = rise_ns * (TICK * 1.0 * CLOCK_HZ / 1_000_000_000);
         @(negedge clk);
-        #2;
+        #(phase);
         peer_out[6] = 0;
-        #(TICK*ticks_us(180));
+        #(TICK*ticks_us(180) + rise_delay);
         peer_out[6] = 1;
-        #(TICK*period*2);
+        #(TICK*period*2 - rise_delay);
         training_cycle = cycle;
-        uart_byte(8'h55, period, bad_sync);
-        uart_byte(seq, period, 0);
-        uart_byte(payload, period, 0);
+        uart_byte(8'h55, period, bad_sync, rise_delay);
+        uart_byte(seq, period, 0, rise_delay);
+        uart_byte(payload, period, 0, rise_delay);
         crc = crc_step(crc_step(8'h00, seq), payload);
-        uart_byte(crc ^ (corrupt_crc ? 8'h01 : 8'h00), period, 0);
+        uart_byte(crc ^ (corrupt_crc ? 8'h01 : 8'h00), period, 0, rise_delay);
     endtask
 
     task automatic fault_sequence(input integer old_period, new_period, output integer changed_cycle);
@@ -242,6 +252,89 @@ module tb_reactive;
         end
         check_empty();
         $display("METRIC four rates passed including 100000 and 400000 baud, zero host accesses during traffic");
+    endtask
+
+    function automatic [31:0] next_random(input [31:0] current);
+        reg [31:0] state;
+        state = current ^ (current << 13);
+        state = state ^ (state >> 17);
+        next_random = state ^ (state << 5);
+    endfunction
+
+    task automatic asymmetry_test;
+        localparam [31:0] SEED = 32'h92c04a15;
+        reg [31:0] rng;
+        integer period, previous_period, rise_ns, phase, training_cycle;
+        reg [7:0] payload;
+        reg [15:0] stamp;
+        rng = SEED;
+        previous_period = 0;
+        peer_enable[6] = 1;
+        peer_out[6] = 1;
+        write_reg(CONTROL, 1);
+        for (integer j=0; j<24; j++) begin
+            if (j < 8) begin
+                period = ticks_us(8);
+                rise_ns = j[0] ? 33 : 25;
+            end else begin
+                rng = next_random(rng);
+                period = ticks_us(3 + (rng % 8));
+                rng = next_random(rng);
+                rise_ns = 20 + (rng % 61);
+            end
+            rng = next_random(rng);
+            phase = 1 + (rng % (TICK - 1));
+            rng = next_random(rng);
+            payload = rng[7:0];
+            send_frame(8'(j), payload, period, 0, 0, training_cycle, rise_ns, phase);
+            repeat (200) @(negedge clk); // Allow CRC validation after the final stop bit.
+            if (period != previous_period)
+                check_event(1, 16'(period), stamp);
+            check_event(2, {8'(j), payload}, stamp);
+            check_empty();
+            previous_period = period;
+        end
+        $display("METRIC asymmetry seed=%08x accepted=24 includes_125k_rise_delay_ns=25,33", SEED);
+    endtask
+
+    task automatic restart_test;
+        integer period, training_cycle;
+        reg [15:0] stamp;
+        period = ticks_us(8);
+        peer_enable[6] = 1;
+        peer_out[6] = 1;
+        write_reg(CONTROL, 1);
+
+        send_frame(8'd100, 8'ha1, period, 0, 0, training_cycle);
+        send_frame(8'd0, 8'hb0, period, 0, 0, training_cycle);
+        check_event(1, 16'(period), stamp);
+        check_event(2, 16'h64a1, stamp);
+        check_event(7, 16'h0000, stamp);
+        check_empty();
+
+        // A high idle window allows a restarted sender to claim a new anchor.
+        #(TICK*ticks_us(955));
+        send_frame(8'd0, 8'hb1, period, 0, 0, training_cycle);
+        send_frame(8'd0, 8'hb2, period, 0, 0, training_cycle);
+        send_frame(8'd1, 8'hc1, period, 0, 0, training_cycle);
+        check_event(6, 16'h0001, stamp);
+        check_event(2, 16'h00b1, stamp);
+        check_event(7, 16'h0000, stamp);
+        check_event(2, 16'h01c1, stamp);
+        check_empty();
+
+        // A held-low timeout reports loss of signal but preserves the anchor.
+        @(negedge clk);
+        peer_out[6] = 0;
+        #(TICK*ticks_us(955));
+        peer_out[6] = 1;
+        #(TICK*ticks_us(140));
+        send_frame(8'd0, 8'hb3, period, 0, 0, training_cycle);
+        check_event(6, 16'h0001, stamp);
+        check_event(5, 16'h0001, stamp);
+        check_event(7, 16'h0000, stamp);
+        check_empty();
+        $display("METRIC restart sequence=100,0 accepted_after_idle=2 stale_or_duplicate_rejected=3");
     endtask
 
     bit watch_open_drain = 0;
@@ -426,6 +519,10 @@ module tb_reactive;
 `endif
         else if (scenario == "range")
             rate_range_test();
+        else if (scenario == "asymmetry")
+            asymmetry_test();
+        else if (scenario == "restart")
+            restart_test();
         else if (scenario == "sensor" || scenario == "sensor_bad" || scenario == "overflow")
             sensor_test(scenario == "sensor_bad", scenario == "overflow");
         else if (scenario == "concurrent") begin
