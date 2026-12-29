@@ -1,11 +1,15 @@
 """Add the optional shifter to a fresh Resident electrical export."""
+import argparse
 import json
 from pathlib import Path
 import shutil
-import sys
 
 here = Path(__file__).resolve().parent
-project = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("project", type=Path)
+parser.add_argument("--hybrid", action="store_true", help="pair Resident with Reactive instead of Link")
+args = parser.parse_args()
+project = args.project
 src = project / "src"
 
 
@@ -23,9 +27,18 @@ for path in (src / "config.json", project / "resident_buffers.tcl"):
 config = src / "config.json"
 data = json.loads(config.read_text())
 data["VERILOG_DEFINES"].extend(["RESIDENT_CONTROLLER", "IHP_CONTROLLER_GATE"])
+experiments = here.parents[1] / "experiments"
+if args.hybrid:
+    data["VERILOG_DEFINES"].append("HYBRID_SHARED_SRAM")
+    sources = [experiments / "resident-reactive/resident_controller.v",
+               experiments / "reactive/rtl/reactive_candidate.v",
+               experiments / "reactive/rtl/reactive_engine.v"]
+else:
+    sources = [here / "link_rx.v", here / "resident_controller.v"]
 config.write_text(json.dumps(data, indent=2) + "\n")
-shutil.copy2(here / "resident_controller.v", src)
-shutil.copy2(here / "link_rx.v", src)
-shutil.copy2(here.parents[1] / "experiments/shifter/rtl/candidate_core.v", src / "shifter_core.v")
+for source in sources:
+    shutil.copy2(source, src)
+shutil.copy2(experiments / "shifter/rtl/candidate_core.v", src / "shifter_core.v")
 replace(project / "info.yaml", "  source_files:\n",
-        "  source_files:\n    - link_rx.v\n    - resident_controller.v\n    - shifter_core.v\n")
+        "  source_files:\n" + "".join(f"    - {source.name}\n" for source in sources) +
+        "    - shifter_core.v\n")
