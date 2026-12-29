@@ -76,3 +76,7 @@ byte. It also checks a 512-byte receive, GPIO release, mode change guards,
 and a low-speed USB exchange from the same combined design. Run
 `run_host.sh ihp` with `IHP_CELL_MODELS` pointing to the IHP functional cell
 model directory to include the integrated clock-gate models.
+
+The first combined physical run used commit `4336738`. It predates the
+Link receiver fixes for STOP during report publication and silence after
+malformed training. [8×4 layout run](https://github.com/parzi-val/janestreet-asic/actions/runs/52473809293)
