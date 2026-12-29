@@ -381,6 +381,7 @@ module tb_reactive;
 
 `ifdef AUTONOMOUS_LINK
     `include "lead/link/link_tests.svh"
+    `include "lead/link/link_edges.svh"
 `endif
     string scenario, program_path, spi_path;
 `ifdef RESIDENT_DUAL_RATE
@@ -418,6 +419,10 @@ module tb_reactive;
 `ifdef AUTONOMOUS_LINK
         else if (scenario == "stress") link_stress();
         else if (scenario == "recovery") link_recovery();
+        else if (scenario == "overlap") link_overlap();
+        else if (scenario == "reset") link_reset();
+        else if (scenario == "silence_edge") link_silence_edge();
+        else if (scenario == "stop_edge") link_stop_edge();
 `endif
         else if (scenario == "range")
             rate_range_test();
