@@ -305,6 +305,14 @@ module tb_reactive;
         peer_out[6] = 1;
         write_reg(CONTROL, 1);
 
+`ifdef HYBRID_BENCH
+        begin
+            reg [31:0] selected;
+            write_reg(8'h38, 0);
+            read_reg(8'h38, selected);
+            if (selected !== 1) $fatal(1, "Active firmware lost SRAM");
+        end
+`endif
         send_frame(8'd100, 8'ha1, period, 0, 0, training_cycle);
         send_frame(8'd0, 8'hb0, period, 0, 0, training_cycle);
         check_event(1, 16'(period), stamp);
@@ -502,6 +510,18 @@ module tb_reactive;
             $fclose(fd);
         end
 `else
+`ifdef HYBRID_BENCH
+        raw_read_reg(8'h38, stop_status);
+        if (stop_status !== 0) $fatal(1, "Reset did not select Resident");
+        raw_write_reg(8'h38, 2);
+        raw_read_reg(8'h38, stop_status);
+        if (stop_status !== 0) $fatal(1, "Accepted invalid mode");
+        raw_write_reg(8'h00, 1);
+        raw_write_reg(8'h38, 1);
+        raw_read_reg(8'h38, stop_status);
+        if (stop_status !== 0) $fatal(1, "Active lane lost SRAM");
+        raw_write_reg(8'h00, 2);
+`endif
         write_reg(8'h20, 32'h40);
         read_reg(8'h20, stop_status);
         if (stop_status !== 32'h40) $fatal(1, "Reactive ownership not configured");
@@ -533,6 +553,20 @@ module tb_reactive;
         write_reg(CONTROL, 2);
         read_reg(STATUS, stop_status);
         if (stop_status[0] !== 0 || oe[6] !== 0) $fatal(1, "STOP did not release the bus");
+`ifdef HYBRID_BENCH
+        // SPI HALT retains driven levels. Explicitly STOP both engines
+        // before returning GPIO and SRAM ownership to Resident.
+        if (scenario == "concurrent") begin
+            if (oe === 0) $fatal(1, "Expected SPI idle levels after HALT");
+            raw_write_reg(8'h38, 0);
+            raw_read_reg(8'h38, stop_status);
+            if (stop_status !== 1) $fatal(1, "Switched while SPI pins still driven");
+        end
+        raw_write_reg(8'h00, 2);
+        raw_write_reg(8'h38, 0);
+        raw_read_reg(8'h38, stop_status);
+        if (stop_status !== 0 || oe !== 0) $fatal(1, "Handoff to Resident failed");
+`endif
         $display("PASS %s @ %0d Hz", scenario, CLOCK_HZ);
         $finish;
     end

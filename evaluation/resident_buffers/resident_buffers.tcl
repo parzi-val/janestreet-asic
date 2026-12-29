@@ -83,7 +83,7 @@ foreach pin [$ram getITerms] {
     }
     if {[llength $sinks]} { branch resident_${dir}_$bit $net $sinks $x $y }
 }
-# Antenna repair has added multiple diode loads on six-sink
+# Antenna repair has added multiple diode loads on five-sink
 # signals, especially on SRAM data and long interconnects.
 set split 0
 foreach inst [$block getInsts] {
@@ -102,12 +102,13 @@ foreach inst [$block getInsts] {
         lappend loads [list $x $y $pin]
     }
     set count [llength $loads]
-    if {$count < 6} { continue }
-    # Always split SRAM branches and seven-load inverters. Short local
-    # signals can keep their driver when the spatial extent is small.
+    if {$count < 5} { continue }
+    # Reserve at least one slot for a diode on local seven-load nets.
+    # A single branch can serve the three rightmost sinks. Dispersed
+    # signals and SRAM outputs still get full distribution.
     set upstream [[$inst findITerm A] getNet]
     set ram_output [expr {$upstream ne "NULL" && [string match resident_DOUT_*_net [$upstream getName]]}]
-    if {!$ram_output && ($count == 6 || ($count == 7 && $port eq "X"))} {
+    if {!$ram_output && $count <= 7} {
         set points $loads
         lappend points [lrange [[$inst findITerm $port] getAvgXY] end-1 end]
         set span 0
@@ -115,12 +116,26 @@ foreach inst [$block getInsts] {
             set sorted [lsort -integer -index $axis $points]
             incr span [expr {[lindex $sorted end $axis] - [lindex $sorted 0 $axis]}]
         }
-        if {$span < 300 * [$block getDbUnitsPerMicron]} { continue }
+        if {$span < 180 * [$block getDbUnitsPerMicron]} {
+            if {$count == 7} {
+                set group {}
+                set x 0
+                set y 0
+                foreach item [lrange [lsort -integer -index 0 $loads] end-2 end] {
+                    lassign $item px py receiver
+                    incr x $px
+                    incr y $py
+                    lappend group $receiver
+                }
+                branch resident_split_[incr split] $net $group [expr {$x/3}] [expr {$y/3}]
+            }
+            continue
+        }
     }
-    # Place a buffer near each group of at most four receivers. Divide
-    # evenly so a six-load net becomes two branches of three.
+    # Four antenna diodes landed on a four-receiver branch after routing.
+    # Leave room for those diodes under the seven-load limit.
     set ordered [lsort -integer -index 0 $loads]
-    set groups [expr {($count + 3) / 4}]
+    set groups [expr {($count + 2) / 3}]
     for {set i 0} {$i < $groups} {incr i} {
         set first [expr {$i * $count / $groups}]
         set end [expr {($i + 1) * $count / $groups - 1}]
