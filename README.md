@@ -44,12 +44,12 @@ The [RP2350B receiver self-test](lead/board/README.md) produced all eight expect
 
 ## Separate protocol experiments
 
-The [physical comparison](docs/link-layout-results.md) covers USB, Ethernet and shared CRC logic. The five-mode prototype routed in 8×4 tiles and passed the combined pin replay. These modes remain experimental.
+The [physical comparison](docs/link-layout-results.md) covers USB, Ethernet and shared CRC logic. The five-mode prototype routed in 8×4 tiles and passed precheck and routed replay. One driver still exceeds its load limit. The three-mode lead passed every electrical check.
 
 | Experiment | Simulation evidence | Still open |
 |---|---|---|
-| [Low-speed USB responder](https://github.com/parzi-val/janestreet-asic/tree/15e0120/experiments/autonomous-usb) | 3,072 tokens across two memory builds, 384 expected NAKs and 1,920 malformed requests rejected | Electrical sign-off, enumeration and host testing |
-| [10 Mb/s Ethernet](https://github.com/parzi-val/janestreet-asic/tree/199c030/experiments/ethernet-10base-t) | Standalone Manchester transmit and receive, FCS, minimum and maximum frames, 48 receive timing cases in RTL and synthesized simulation | Electrical sign-off and cable testing |
+| [Low-speed USB responder](https://github.com/parzi-val/janestreet-asic/tree/85fb9ad/experiments/autonomous-usb) | 3,072 tokens across two memory builds, 384 expected NAKs and 1,920 malformed requests rejected | Electrical sign-off, enumeration and host testing |
+| [10 Mb/s Ethernet](https://github.com/parzi-val/janestreet-asic/tree/53d52c9/experiments/ethernet-10base-t) | 48 standalone receive timing cases. Combined routed replay passed the 512-byte limit and recovery after a 513-byte frame | Electrical sign-off and cable testing |
 
 ## All candidates
 

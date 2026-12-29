@@ -1,6 +1,20 @@
 # Autonomous Link layout comparison
 
-Each run used 8×4 IHP CMOS5L tiles, one 256 × 16 SRAM and a 60 MHz clock. The modes are selectable after fabrication. Only one mode owns the pins at a time. Resident can use two lanes concurrently within its own mode.
+Each run below used 8×4 IHP CMOS5L tiles, one 256 × 16 SRAM and a 60 MHz clock. The modes are selectable after fabrication. Only one mode owns the pins at a time. Resident can use two lanes concurrently within its own mode.
+
+## Compact layouts
+
+All three compact designs completed routing, passed Tiny Tapeout precheck and passed functional replay on their respective submission netlists. **Only the three-mode lead passed electrical sign-off.** The other two remain experiments. No physical board measurements have been made.
+
+| Design and run | Commit | Area (mm²) | Setup (ns) | Hold (ns) | Fanout / slew / cap violations |
+|---|---|---:|---:|---:|---:|
+| [Three modes on main](https://github.com/parzi-val/janestreet-asic/actions/runs/52477017719) | `1964712` | 0.323335 | +5.482 | +0.108 | 0 / 0 / 0 |
+| [Add USB](https://github.com/parzi-val/janestreet-asic/actions/runs/52490764425) | `85fb9ad` | 0.347360 | +5.073 | +0.106 | 1 / 0 / 0 |
+| [Add USB and Ethernet](https://github.com/parzi-val/janestreet-asic/actions/runs/52487696938) | `53d52c9` | 0.400416 | +4.177 | +0.105 | 1 / 0 / 0 |
+
+The compact lead removes 2,746 additional signal buffers and saves 16.5% of cell and SRAM area relative to the first corrected layout. It preserves the same RTL and 8×4 allocation. The compact USB variant adds buffers at weak NOR4 outputs. The combined variant uses smaller groups on dispersed nets. These physical differences affect area along with protocol logic.
+
+The final timing reports under `*-openroad-stapostpnr/*/checks.rpt` show one overloaded driver in each experimental build across all three corners. USB pin `_20889_/X` drives ten loads. The combined design's `_22460_/X` drives eight. Both have a limit of seven. These identifiers apply only to the listed runs. A successful precheck alone would miss these violations.
 
 ## Matched buffering policy
 
@@ -16,9 +30,9 @@ Adding USB increased placed cell and SRAM area by 6.5%. With both protocols the 
 
 ## What the tests demonstrate
 
-The [USB mode](https://github.com/parzi-val/janestreet-asic/tree/2099cde/experiments/autonomous-usb) recognizes a low-speed IN token and sends NAK for a configured address and endpoint. The [combined routed replay](https://github.com/parzi-val/janestreet-asic/actions/runs/52474131873/job/162349363599) exercised a stuffed USB token, both serial receiver boundary cases, the existing Resident and shifter tests, and Ethernet through the chip pins.
+The [USB mode](https://github.com/parzi-val/janestreet-asic/tree/85fb9ad/experiments/autonomous-usb) recognizes a low-speed IN token and sends NAK for a configured address and endpoint. The [combined routed replay](https://github.com/parzi-val/janestreet-asic/actions/runs/52474131873/job/162349363599) exercised a stuffed USB token, both serial receiver boundary cases, the existing Resident and shifter tests, and Ethernet through the chip pins.
 
-[Ethernet mode 4](https://github.com/parzi-val/janestreet-asic/tree/9e435ee/experiments/ethernet-10base-t) reuses the SRAM for one frame at a time. It transmits and receives digital Manchester symbols at 10 Mb/s. The bench checked padding, FCS rejection, GPIO ownership and the 512-byte frame body limit. It rejected 513 bytes and accepted 511 bytes after recovery. The standalone streaming engine accepts up to 1,514 bytes before FCS.
+[Ethernet mode 4](https://github.com/parzi-val/janestreet-asic/tree/53d52c9/experiments/ethernet-10base-t) reuses the SRAM for one frame at a time. It transmits and receives digital Manchester symbols at 10 Mb/s. The bench checked padding, FCS rejection, GPIO ownership and the 512-byte frame body limit. It rejected 513 bytes and accepted 511 bytes after recovery. The standalone streaming engine accepts up to 1,514 bytes before FCS.
 
 These are simulations. USB enumeration, cable signaling, physical clock tolerance and interoperability with real peers remain unverified. Ethernet needs an external analog interface.
 
