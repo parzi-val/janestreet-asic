@@ -23,7 +23,9 @@ proc branch {name source receivers x y} {
 
 set root_index 0
 foreach root [$block getInsts] {
-if {![string match clkbuf_0_* [$root getName]]} { continue }
+# The hybrid also has eight-way intermediate clock branches. Apply the
+# same balanced split at every overloaded clock buffer, excluding leaves.
+if {![string match clkbuf_* [$root getName]] || [string match *__f_* [$root getName]]} { continue }
 incr root_index
 set clk [[$root findITerm X] getNet]
 set loads {}
@@ -33,7 +35,7 @@ foreach pin [$clk getITerms] {
         lappend loads [list $x $y $pin]
     }
 }
-# Group the first-level sinks into quadrants with equal buffer depth.
+# Group the clock sinks into quadrants with equal buffer depth.
 if {[llength $loads] <= 7} { continue }
 if {[llength $loads] ni {8 16}} { error "Recheck clock grouping for this placement" }
 set loads [lsort -integer -index 0 $loads]
@@ -149,7 +151,21 @@ foreach inst [$block getInsts] {
             lappend group $receiver
         }
         set size [llength $group]
-        branch resident_split_[incr split] $net $group [expr {$x/$size}] [expr {$y/$size}]
+        # One group of three receivers attracted nine diodes in
+        # the first hybrid route. Give distant sinks separate local taps.
+        set extent 0
+        foreach axis {0 1} {
+            set sorted [lsort -integer -index $axis [lrange $ordered $first $end]]
+            incr extent [expr {[lindex $sorted end $axis] - [lindex $sorted 0 $axis]}]
+        }
+        if {$extent > 350 * [$block getDbUnitsPerMicron] && $count <= 7} {
+            foreach entry [lrange $ordered $first $end] {
+                lassign $entry px py receiver
+                branch resident_split_[incr split] $net [list $receiver] $px $py
+            }
+        } else {
+            branch resident_split_[incr split] $net $group [expr {$x/$size}] [expr {$y/$size}]
+        }
     }
 }
 puts "Split $split branches for antenna headroom"
