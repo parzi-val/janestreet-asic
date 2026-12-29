@@ -20,7 +20,12 @@ module link_rx (
                  minimum >= 16 && maximum >= minimum && maximum <= 1000 &&
                  break_ticks >= {2'b0, maximum, 4'b0} && silence > break_ticks;
     // Leaving the mode relinquishes the SRAM, including unread records.
-    wire relinquish = wr && addr == 8'h38 && data[1:0] != 2 && !running && !mem_wr;
+`ifdef AUTONOMOUS_ETHERNET
+    wire retain_mode = data[2:0] == 2;
+`else
+    wire retain_mode = data[1:0] == 2;
+`endif
+    wire relinquish = wr && addr == 8'h38 && !retain_mode && !running && !mem_wr;
     wire stop = wr && addr == 8'h40 && data[1];
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
