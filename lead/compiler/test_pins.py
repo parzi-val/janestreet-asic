@@ -39,15 +39,21 @@ def _pin_cases():
     yield "onewire", "onewire", (onewire_presence(),), "ONEWIRE PASS", ("+onewire_test",)
 
 
-def _simulate(workdir, name, models=()):
+def _simulate(workdir, name, models=(), *, hybrid=False):
     sources = [*sorted((ROOT / "lead/rtl").glob("*.v")),
-               *sorted((ROOT / "lead/link").glob("*.v")),
                ROOT / "experiments/shifter/rtl/candidate_core.v"]
     wrapper = workdir / "combined.v"
     wrapper.write_text((ROOT / "shared/tt_um_js_protocol_emulator.v").read_text()
                        .replace("candidate_core core", "resident_controller core", 1))
     sim = workdir / f"{name}.vvp"
     defines = ["-DRESIDENT_CONTROLLER", "-DTT_HOST_BYTE_FRAMES", "-DTT_HOST_FIFO_EXCHANGE"]
+    if hybrid:
+        defines.append("-DHYBRID_SHARED_SRAM")
+        sources.extend([ROOT / "experiments/resident-reactive/resident_controller.v",
+                        ROOT / "experiments/reactive/rtl/reactive_candidate.v",
+                        ROOT / "experiments/reactive/rtl/reactive_engine.v"])
+    else:
+        sources.extend(sorted((ROOT / "lead/link").glob("*.v")))
     if models:
         defines.extend(("-DRULES_IHP_SRAM", "-DFUNCTIONAL"))
     subprocess.run(["iverilog", "-g2012", "-s", "tb_rules", "-o", sim, *defines,
@@ -69,6 +75,7 @@ def _simulate(workdir, name, models=()):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, help="also test with the pinned SRAM model directory")
+    parser.add_argument("--hybrid", action="store_true", help="use the Resident + Reactive top")
     args = parser.parse_args()
     models = []
     if args.models:
@@ -77,9 +84,9 @@ def main():
         models = [args.models / name for name in MODELS]
     with TemporaryDirectory(prefix="resident-compiler-") as directory:
         workdir = Path(directory)
-        _simulate(workdir, "portable")
+        _simulate(workdir, "portable", hybrid=args.hybrid)
         if models:
-            _simulate(workdir, "sram", models)
+            _simulate(workdir, "sram", models, hybrid=args.hybrid)
 
 
 if __name__ == "__main__":
