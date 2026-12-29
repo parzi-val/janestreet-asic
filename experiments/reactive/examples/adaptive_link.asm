@@ -5,8 +5,6 @@
 .equ MIN_PERIOD 2500ns
 .equ MAX_PERIOD 10us
 .equ FIXED_PERIOD 0
-.equ TOLERANCE 2
-.equ TOLERANCE_LIMIT 5
 .equ IDLE 900us
 .equ BYTE_GAP 120us
 
@@ -19,7 +17,7 @@ seek_break:
     li r3 IDLE
     timeout r3
     marklow r0
-    bz idle_timeout
+    bz idle_high
     rise r1
     bz idle_timeout
     sub r1 r0
@@ -33,27 +31,58 @@ seek_break:
     bz bad_training
     rise r1
     bz bad_training
+    # Track the shortest and longest of the nine training intervals. Measure
+    # the baud over eight intervals between like-polarity (rising) edges
+    # so a fixed rise/fall delay difference does not bias the estimate.
     mov r2 r1
-    sub r2 r0
-    li r3 MIN_PERIOD
-    cmp r2 r3
-    blt bad_training
-    li r3 MAX_PERIOD
-    cmp r3 r2
-    blt bad_training
+    mov r5 r1
+    sub r5 r0
+    mov r6 r5
     ldi r4 8
 train:
     edge r0
     bz bad_training
     mov r3 r0
     sub r3 r1
-    sub r3 r2
-    addi r3 TOLERANCE
-    cmpi r3 TOLERANCE_LIMIT
-    bge bad_training
+    cmp r3 r5
+    bge check_max
+    mov r5 r3
+check_max:
+    cmp r6 r3
+    bge next_edge
+    mov r6 r3
+next_edge:
     mov r1 r0
     addi r4 -1
     bnz train
+
+    sub r0 r2
+    addi r0 4
+    shr r0
+    shr r0
+    shr r0
+    mov r2 r0
+    li r3 MIN_PERIOD
+    cmp r2 r3
+    blt bad_training
+    li r3 MAX_PERIOD
+    cmp r3 r2
+    blt bad_training
+
+    # Every edge interval must be within floor(period / 16) clocks.
+    mov r7 r2
+    shr r7
+    shr r7
+    shr r7
+    shr r7
+    mov r3 r2
+    sub r3 r7
+    cmp r5 r3
+    blt bad_training
+    mov r3 r2
+    add r3 r7
+    cmp r3 r6
+    blt bad_training
 
     li r3 FIXED_PERIOD
     cmpi r3 0
@@ -131,6 +160,9 @@ bad_character:
     ldi r0 2
     report 5 r0
     jmp seek_break
+idle_high:
+    ldi r0 0
+    store r0 4              # full high idle window permits a new sequence
 idle_timeout:
     load r0 6
     cmpi r0 0
