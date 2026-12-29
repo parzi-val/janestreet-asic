@@ -1,0 +1,35 @@
+read_verilog -DRESIDENT_CONTROLLER lead/rtl/candidate_core.v lead/rtl/rule_lane.v lead/rtl/rule_serial.v
+hierarchy -check -top resident_rules_core
+proc
+flatten
+opt_expr
+opt_clean
+
+rename -top resident_dut
+cd resident_dut
+# With host inputs stable at each rising edge, program_rule is already
+# the write enable, and the low-phase latch produces the same enable.
+connect -set lane_0.rules_clk clk
+connect -set lane_1.rules_clk clk
+rename lane_0.rule_pending rule_pending_0
+rename lane_1.rule_pending rule_pending_1
+rename lane_0.cold_done response_0
+rename lane_1.cold_done response_1
+rename lane_0.fifo_status fifo_status_0
+rename lane_1.fifo_status fifo_status_1
+rename oe_0 gpio_oe_0
+rename oe_1 gpio_oe_1
+cd ..
+expose resident_dut/w:fifo_status_* resident_dut/w:gpio_oe_* resident_dut/w:running_* resident_dut/w:pending_* resident_dut/w:rule_pending_* resident_dut/w:ready_* resident_dut/w:read_table resident_dut/w:choose_1 resident_dut/w:response_* resident_dut/w:write_table resident_dut/w:address resident_dut/w:key_* resident_dut/w:prefer_1
+
+read_verilog -formal -sv lead/formal/resident_properties.sv
+hierarchy -check -top resident_properties
+proc
+flatten
+opt -nosdff -nodffe
+async2sync
+opt -nosdff -nodffe
+memory_map
+opt -nosdff -nodffe
+check -assert
+select -module resident_properties
