@@ -83,8 +83,8 @@ foreach pin [$ram getITerms] {
     }
     if {[llength $sinks]} { branch resident_${dir}_$bit $net $sinks $x $y }
 }
-# Antenna repair has added multiple diode loads even to six-sink
-# non-SRAM branches. Keep headroom regardless of wire span or hierarchy.
+# Antenna repair has added multiple diode loads on six-sink
+# signals, especially on SRAM data and long interconnects.
 set split 0
 foreach inst [$block getInsts] {
     # Small inverters can also receive a diode after global routing.
@@ -103,6 +103,20 @@ foreach inst [$block getInsts] {
     }
     set count [llength $loads]
     if {$count < 6} { continue }
+    # Always split SRAM branches and seven-load inverters. Short local
+    # signals can keep their driver when the spatial extent is small.
+    set upstream [[$inst findITerm A] getNet]
+    set ram_output [expr {$upstream ne "NULL" && [string match resident_DOUT_*_net [$upstream getName]]}]
+    if {!$ram_output && ($count == 6 || ($count == 7 && $port eq "X"))} {
+        set points $loads
+        lappend points [lrange [[$inst findITerm $port] getAvgXY] end-1 end]
+        set span 0
+        foreach axis {0 1} {
+            set sorted [lsort -integer -index $axis $points]
+            incr span [expr {[lindex $sorted end $axis] - [lindex $sorted 0 $axis]}]
+        }
+        if {$span < 300 * [$block getDbUnitsPerMicron]} { continue }
+    }
     # Place a buffer near each group of at most four receivers. Divide
     # evenly so a six-load net becomes two branches of three.
     set ordered [lsort -integer -index 0 $loads]

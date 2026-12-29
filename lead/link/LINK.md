@@ -86,18 +86,21 @@ then runs the routed tests against its exact submission netlist.
 
 ## Verified results
 
-The [corrected 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52382522190)
-at `34fe565` passed precheck, routed protocol replay, LVS, routing, power
+The [corrected 8×4 layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52477017719)
+at `1964712` passed precheck, routed protocol replay, LVS, routing, power
 connectivity and electrical checks. Setup and hold margins at 60 MHz were
-+5.593 ns and +0.107 ns. All three corners had zero fanout, capacitance
++5.482 ns and +0.108 ns. All three corners had zero fanout, capacitance
 and slew violations. Six receiver cases including both boundary regressions
 passed on the routed netlist at each of 30 and 60 MHz.
 
-The area of standard cells and SRAM grew 20.5% to 0.387077 mm². Routing
-added protection diodes that pushed some signals past seven loads. To leave
-room for these diodes the layout splits branches with six or more loads
-on small buffers and inverters. This conservative choice added thousands
-of buffers. Both [board program replays](../board/README.md) passed.
+The standard cells and SRAM occupy 0.323335 mm². This saves 16.5%
+relative to the [first corrected layout](https://github.com/parzi-val/janestreet-asic/actions/runs/52382522190)
+at 0.387077 mm². Both use the same RTL and 8×4 footprint. The earlier
+layout split every small buffer and inverter output with six or more
+loads to leave room for protection diodes. The compact layout keeps short
+local branches intact and retains extra buffering at SRAM outputs and
+on longer routes. The number of extra signal buffers fell from 3,068 to
+322. Both [board program replays](../board/README.md) passed.
 Physical measurements are pending.
 
 ### Earlier receiver layout
