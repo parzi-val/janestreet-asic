@@ -6,9 +6,36 @@ module usb_in_nak (
     input  wire [7:0]  addr,
     input  wire [31:0] data,
     output wire [31:0] result,
-    output reg         running,
+    output wire        running,
     input  wire [7:0]  gpio_in,
     output wire [7:0]  gpio_out, gpio_oe
+);
+    wire crc_seed, crc_step, crc_bit;
+    reg [4:0] crc;
+
+    always @(posedge clk) begin
+        if (crc_seed) crc <= 5'h1f;
+        else if (crc_step)
+            crc <= (crc >> 1) ^ ((crc[0] ^ crc_bit) ? 5'h14 : 5'h00);
+    end
+
+    usb_in_nak_core core (
+        .clk(clk), .rst_n(rst_n), .wr(wr), .addr(addr), .data(data), .result(result),
+        .running(running), .gpio_in(gpio_in), .gpio_out(gpio_out), .gpio_oe(gpio_oe),
+        .crc(crc), .crc_seed(crc_seed), .crc_step(crc_step), .crc_bit(crc_bit)
+    );
+endmodule
+
+module usb_in_nak_core (
+    input  wire        clk, rst_n, wr,
+    input  wire [7:0]  addr,
+    input  wire [31:0] data,
+    output wire [31:0] result,
+    output reg         running,
+    input  wire [7:0]  gpio_in,
+    output wire [7:0]  gpio_out, gpio_oe,
+    input  wire [4:0]  crc,
+    output wire        crc_seed, crc_step, crc_bit
 );
     localparam [1:0] J = 2'b01, K = 2'b10, SE0 = 2'b00;
     localparam [1:0] SYNC = 0, TOKEN = 1, DISCARD = 2;
@@ -19,7 +46,6 @@ module usb_in_nak (
     reg [4:0] count;
     reg [2:0] ones;
     reg [23:0] token;
-    reg [4:0] crc;
     reg waiting, driving;
     reg [6:0] timer;
     reg [4:0] symbol_index;
@@ -32,6 +58,10 @@ module usb_in_nak (
                        token[7:0] == 8'h69 && token[23:19] == ~crc;
     wire [1:0] drive_symbol = symbol_index < 16 ? (NAK_SYMBOLS[15-symbol_index] ? K : J) :
                              symbol_index == 18 ? J : SE0;
+
+    assign crc_seed = !running || stop || frame_end || frame_error;
+    assign crc_step = sample && state == TOKEN && ones != 6 && count >= 8 && count < 19;
+    assign crc_bit = bit_value;
 
     assign gpio_oe = driving ? 8'h03 : 8'h00;
     assign gpio_out = {6'b0, drive_symbol};
@@ -65,11 +95,9 @@ module usb_in_nak (
             previous <= J;
             ones <= 0;
             token <= 0;
-            crc <= 5'h1f;
         end else if (frame_end || frame_error) begin
             state <= SYNC;
             count <= 0;
-            crc <= 5'h1f;
         end else if (sample) begin
             case (state)
                 SYNC: begin
@@ -92,8 +120,6 @@ module usb_in_nak (
                         token <= {bit_value, token[23:1]};
                         ones <= bit_value ? ones + 1'b1 : 0;
                         count <= count + 1'b1;
-                        if (count >= 8 && count < 19)
-                            crc <= (crc >> 1) ^ ((crc[0] ^ bit_value) ? 5'h14 : 5'h00);
                     end
                 end
                 default: begin end

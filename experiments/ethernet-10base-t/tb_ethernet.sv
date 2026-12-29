@@ -20,7 +20,11 @@ module tb_ethernet;
     wire rx_n = loopback ? tx_n : stimulus_n;
     wire [7:0] rx_data;
     wire rx_valid, rx_good, rx_error;
+`ifdef DUAL_RECEIVER
+    `include "tb_usb_switch.svh"
+`else
     ethernet_rx rx (.*);
+`endif
 
     reg [7:0] short_vector [0:71];
     reg [7:0] long_vector [0:1525];
@@ -161,6 +165,13 @@ module tb_ethernet;
         $readmemh("long.hex", long_vector);
         repeat (4) @(negedge clk);
         rst = 0;
+`ifdef DUAL_RECEIVER
+        check_usb(11'h000, 16'h1000);
+        @(negedge clk);
+        ethernet_mode = 1;
+        repeat (4) @(negedge clk);
+        if (usb_oe !== 2'b00 || usb_running) $fatal(1, "USB active in Ethernet mode");
+`endif
 
         fork
             send_tx_bytes(34, 0);
@@ -218,6 +229,20 @@ module tb_ethernet;
         if (good_count != 0 || error_count != 0) $fatal(1, "link pulse parsed as frame");
         drive_rx(713, HALF_SYMBOL, 72, 0, -1, 300000);
         check_rx(60, 0);
+
+`ifdef DUAL_RECEIVER
+        @(negedge clk);
+        ethernet_mode = 0;
+        repeat (4) @(negedge clk);
+        check_usb(11'h7ff, 16'h47ff);
+        @(negedge clk);
+        ethernet_mode = 1;
+        repeat (4) @(negedge clk);
+        clear_rx_counts();
+        drive_rx(713, HALF_SYMBOL, 72, 0, -1, 300000);
+        check_rx(60, 0);
+        $display("PASS USB bad CRC, NAK (including stuffed token) and mode changes in both directions");
+`endif
 
         $display("PASS TX padded and maximum frames, timing, gap, loopback and underrun recovery");
         $display("PASS RX 48 phase/rate cases, maximum frame, four malformed cases and rearm");
