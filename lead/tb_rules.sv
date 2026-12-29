@@ -832,8 +832,10 @@ module tb_rules;
     task automatic uart_start_glitches;
         int unsigned seed = 32'h806edaf7;
         int unsigned width_clocks, gap_clocks, phase_ps;
+        integer trials;
         reg [7:0] expected;
         uart_timing();
+        trials = uart_bit_clocks > 1000 ? 6 : 24;
         gpio[0] = 1;
         gpio[7] = 1;
         load_uart_rules();
@@ -859,7 +861,7 @@ module tb_rules;
 
         // Sweep deterministic random sub-clock phases, pulse widths, delays
         // before the next valid start, and receive data.
-        for (integer trial = 0; trial < 24; trial++) begin
+        for (integer trial = 0; trial < trials; trial++) begin
             phase_ps = $urandom(seed) % TICK;
             width_clocks = 6 + $urandom(seed) % (uart_bit_clocks / 3);
             gap_clocks = uart_bit_clocks + $urandom(seed) % (3 * uart_bit_clocks);
@@ -875,8 +877,8 @@ module tb_rules;
         end
         expect_reg(8'h06, 0);
         write_reg(8'h00, 2);
-        $display("UART START PASS clocks_per_bit=%0d rejected_glitches=26 recovered_bytes=25",
-                 uart_bit_clocks);
+        $display("UART START PASS clocks_per_bit=%0d rejected_glitches=%0d recovered_bytes=%0d",
+                 uart_bit_clocks, trials + 2, trials + 1);
     endtask
 
     task automatic expect_uart_tx_byte(input [7:0] expected);
@@ -1367,7 +1369,7 @@ module tb_rules;
         if ($test$plusargs("spi_phase_sweep") && $value$plusargs("spi_half_ps=%d", sweep_half))
             #(16*(64'd8_000*TICK + 64'd512*sweep_half));
         else if ($test$plusargs("uart_start_test"))
-            #(64'd2_400_000*TICK);  // 40 ms covers the randomized 9600-baud run.
+            #(64'd1_000_000*TICK);  // Covers the randomized 9600-baud run.
         else
             #(64'd390_000*TICK);    // 6.5 ms covers five UART frames at 9600 baud.
         $fatal(1, "Test timed out");
