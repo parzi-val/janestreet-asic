@@ -815,6 +815,21 @@ module tb_rules;
         write_reg(8'h00, 1);
         repeat (4) @(negedge clk);
         test_byte = $value$plusargs("uart_byte=%h", uart_byte_arg) ? uart_byte_arg[7:0] : 8'hA5;
+        if ($test$plusargs("noise_probe")) begin
+            reg [31:0] flags, value;
+            gpio[0] = 0;
+            #100000;
+            gpio[0] = 1;
+            #20000000;
+            if (!$test$plusargs("isolated")) send_uart_byte(8'h42,1);
+            #(uart_bit_clocks * TICK * 14);
+            read_reg(8'h06,flags);
+            repeat (flags[5:3]) begin
+                read_reg(8'h07,value);
+                $display("UART byte %h",value[7:0]);
+            end
+            $finish;
+        end
         send_uart_byte(test_byte, 0);
         expect_reg(8'h06, 0);  // Bad stop: no payload or TX underrun.
         gpio[0] = 1;

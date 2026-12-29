@@ -20,10 +20,20 @@ module tb_reactive;
     wire [7:0] uo, out, oe;
     tri1 [7:0] pins;
     reg [7:0] peer_enable = 0, peer_out = 0;
+`ifdef REVIEW_PROBES
+    // TICK is a normalized core cycle. Convert physical rise delay to bench ns.
+    integer rise_ns = 0;
+    wire delayed_peer;
+    assign #(rise_ns * 1.0e-9 * TICK * CLOCK_HZ, 0) delayed_peer = peer_out[6];
+`endif
     genvar i;
     generate for (i=0; i<8; i++) begin : wire_connections
         assign pins[i] = oe[i] ? out[i] : 1'bz;
+        `ifdef REVIEW_PROBES
+        assign pins[i] = peer_enable[i] ? (i == 6 ? delayed_peer : peer_out[i]) : 1'bz;
+        `else
         assign pins[i] = peer_enable[i] ? peer_out[i] : 1'bz;
+        `endif
     end endgenerate
 
     `REACTIVE_TOP dut (
@@ -417,6 +427,48 @@ module tb_reactive;
         if (scenario == "adaptive" || scenario == "fixed" || scenario == "training")
             adaptive_test(scenario == "fixed", scenario == "training");
 `ifdef AUTONOMOUS_LINK
+`ifdef REVIEW_PROBES
+        else if (scenario == "review") begin
+            integer delivered, stale, framing, frames;
+            reg [31:0] word;
+            delivered = 0;
+            stale = 0;
+            framing = 0;
+            frames = $value$plusargs("rise_ns=%d", rise_ns) ? 5 : 21;
+            peer_enable[6] = 1;
+            peer_out[6] = 1;
+            write_reg(CONTROL, 1);
+            for (integer j=0; j<frames; j++) begin
+                // Vary launch phase in fifths of a core cycle.
+                @(negedge clk);
+                #(1.75 + (j%5)*2);
+                peer_out[6] = 0;
+                #(TICK*ticks_us(180));
+                peer_out[6] = 1;
+                #(TICK*ticks_us(16));
+                begin
+                    reg [7:0] number;
+                    number = frames == 5 ? j : j == 0 ? 100 : j-1;
+                    link_uart(6, ticks_us(8), 8'h55);
+                    link_uart(6, ticks_us(8), number);
+                    link_uart(6, ticks_us(8), 8'h42);
+                    link_uart(6, ticks_us(8), link_crc(number,8'h42,8'h8c));
+                end
+            end
+            read_reg(STATUS, word);
+            while (word[1]) begin
+                read_reg(EVENT, word);
+                case (word[19:16])
+                    2: delivered++;
+                    5: framing++;
+                    7: stale++;
+                endcase
+                read_reg(STATUS, word);
+            end
+            $display("PROBE Hz=%0d frames=%0d rise_ns=%0d delivered=%0d stale=%0d framing=%0d", CLOCK_HZ,frames,rise_ns,delivered,stale,framing);
+            $finish;
+        end
+`endif
         else if (scenario == "stress") link_stress();
         else if (scenario == "recovery") link_recovery();
         else if (scenario == "overlap") link_overlap();
