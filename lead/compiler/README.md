@@ -35,6 +35,8 @@ Set `open_drain=True` to use `Drive.LOW` and `Drive.RELEASE` with a pull-up. The
 
 Use `"*"` as a source for an event shared by all states. An exact resident rule wins over a wildcard for the same event. Place exact rules in SRAM with `sram=True` when the wire timing allows an arbitrated lookup. Rules that shift bits must be resident. An SRAM rule cannot override a resident wildcard. The compiler reports a conflict or overflow with the affected state and event.
 
+For framed UART receive, set `check_start=True` on the SRAM timeout rule that samples the center of the start bit. A high primary input returns the lane to `initial` and disarms the timer. A low input applies the rule normally.
+
 For an unhandled state and event, ordinary lanes execute an SRAM self-loop that keeps the timer and pin drive. These loops count as retired events and can cause a closely following event to drop while SRAM is busy. Use explicit resident rules for fast paths, including any ignored pin edges that must retire promptly. The placement report describes resource use. Confirm protocol timing with pin simulation.
 
 ## Load a program
@@ -53,4 +55,4 @@ python3 -m lead.compiler.test_pins
 python3 -m lead.compiler.test_pins --models build/sram-models
 ```
 
-The pin tests use `iverilog` and `vvp` on PATH. With `--models`, the runner also verifies the pinned IHP SRAM models, fetching them when absent. The existing Resident bench loads compiler output through the Tiny Tapeout interface on the combined top and checks actual GPIO activity. It covers all SPI modes in both bit orders, simultaneous dual-lane SPI lookup and CRC, UART RX and TX and concurrent echo at two baud rates, addressed I²C at 100 and 400 kHz, and recurring 1-Wire presence pulses.
+The pin tests use `iverilog` and `vvp` on PATH. With `--models`, the runner also verifies the pinned IHP SRAM models, fetching them when absent. The existing Resident bench loads compiler output through the Tiny Tapeout interface on the combined top and checks actual GPIO activity. It covers all SPI modes in both bit orders, simultaneous dual-lane SPI lookup and CRC, UART RX and TX, start glitches, and concurrent echo at two baud rates, addressed I²C at 100 and 400 kHz, and recurring 1-Wire presence pulses.

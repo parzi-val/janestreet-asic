@@ -3,7 +3,7 @@
 
 prescaler=4 (×5 clocks/tick = 83.33 ns): bit period = 104 ticks, centering = 0.5× = 52 ticks.
 8 resident rules cover the data-bit timeout+capture for states 2–9.
-SRAM handles the start edge and the timer transitions for centering and rearming.
+SRAM handles the start edge, validates the start bit at its center, and rearms RX.
 Framed receive samples the stop bit at the final timeout before queuing the byte.
 """
 
@@ -33,6 +33,7 @@ def sram_addr(lane, event_code, state):
 
 FALL, RISE, TIMEOUT = 2, 1, 3
 CAPTURE = 1
+CHECK_START = 2  # Framed RX SRAM timeout operation.
 
 
 def timing(baud, clock_hz):
@@ -72,9 +73,9 @@ def host_writes(baud=BAUD, clock_hz=CLOCK_HZ):
     writes.append((0x20, sram_addr(0, FALL, 0)))
     writes.append((0x21, sram_action(0, start_ticks, 0, 1)))
 
-    # SRAM: timeout, state 1 → schedule the first data-bit center
+    # SRAM: timeout, state 1 → check start is still low, then schedule the first data-bit center
     writes.append((0x20, sram_addr(0, TIMEOUT, 1)))
-    writes.append((0x21, sram_action(0, bit_ticks, 0, 2)))
+    writes.append((0x21, sram_action(0, bit_ticks, CHECK_START, 2)))
 
     # SRAM: timeout, state 10 → stop sampled by the serial unit, return idle
     writes.append((0x20, sram_addr(0, TIMEOUT, 10)))

@@ -829,6 +829,56 @@ module tb_rules;
         $display("UART PASS byte=%02h clocks_per_bit=%0d bad stop rejected", test_byte, uart_bit_clocks);
     endtask
 
+    task automatic uart_start_glitches;
+        int unsigned seed = 32'h806edaf7;
+        int unsigned width_clocks, gap_clocks, phase_ps;
+        reg [7:0] expected;
+        uart_timing();
+        gpio[0] = 1;
+        gpio[7] = 1;
+        load_uart_rules();
+        check_receive_pin = 1;
+        write_reg(8'h00, 1);
+        repeat (4) @(negedge clk);
+
+        // An isolated short low must not queue 0xff.
+        gpio[0] = 0;
+        #(6 * TICK);
+        gpio[0] = 1;
+        #(11 * uart_bit_clocks * TICK);
+        expect_reg(8'h06, 0);
+
+        // A real frame soon after a glitch must retain its byte boundary.
+        gpio[0] = 0;
+        #(6 * TICK);
+        gpio[0] = 1;
+        #(1200 * TICK);
+        send_uart_byte(8'h42, 1);
+        expect_reg(8'h06, 32'h08);
+        expect_reg(8'h07, 32'h42);
+
+        // Sweep deterministic random sub-clock phases, pulse widths, delays
+        // before the next valid start, and receive data.
+        for (integer trial = 0; trial < 24; trial++) begin
+            phase_ps = $urandom(seed) % TICK;
+            width_clocks = 6 + $urandom(seed) % (uart_bit_clocks / 3);
+            gap_clocks = uart_bit_clocks + $urandom(seed) % (3 * uart_bit_clocks);
+            expected = $urandom(seed);
+            #(phase_ps + 1);
+            gpio[0] = 0;
+            #(width_clocks * TICK);
+            gpio[0] = 1;
+            #(gap_clocks * TICK);
+            send_uart_byte(expected, 1);
+            expect_reg(8'h06, 32'h08);
+            expect_reg(8'h07, {24'b0, expected});
+        end
+        expect_reg(8'h06, 0);
+        write_reg(8'h00, 2);
+        $display("UART START PASS clocks_per_bit=%0d rejected_glitches=26 recovered_bytes=25",
+                 uart_bit_clocks);
+    endtask
+
     task automatic expect_uart_tx_byte(input [7:0] expected);
         reg [7:0] actual;
         @(negedge out[4]);
@@ -1286,6 +1336,8 @@ module tb_rules;
                 spi_target(spi_mode, spi_half_ps);
         end else if ($test$plusargs("uart_test")) begin
             uart_receive();
+        end else if ($test$plusargs("uart_start_test")) begin
+            uart_start_glitches();
         end else if ($test$plusargs("uart_tx_test")) begin
             uart_transmit();
         end else if ($test$plusargs("uart_echo_test")) begin
@@ -1314,6 +1366,8 @@ module tb_rules;
         integer sweep_half;
         if ($test$plusargs("spi_phase_sweep") && $value$plusargs("spi_half_ps=%d", sweep_half))
             #(16*(64'd8_000*TICK + 64'd512*sweep_half));
+        else if ($test$plusargs("uart_start_test"))
+            #(64'd2_400_000*TICK);  // 40 ms covers the randomized 9600-baud run.
         else
             #(64'd390_000*TICK);    // 6.5 ms covers five UART frames at 9600 baud.
         $fatal(1, "Test timed out");

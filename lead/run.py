@@ -87,6 +87,12 @@ def uart_sweep(sim, label):
             if "UART PASS" not in output:
                 raise RuntimeError(f"Missing UART pass for {name}")
             print(label, output.splitlines()[-2], flush=True)
+        name = f"{label}-uart-start-{baud}"
+        output = simulate(sim, name, f"+uart_program={program}", "+uart_start_test",
+                          f"+uart_bit_clocks={round(CLOCK_HZ / baud)}")
+        if "UART START PASS" not in output:
+            raise RuntimeError(f"Missing UART start pass for {name}")
+        print(label, output.splitlines()[-2], flush=True)
 
 
 def uart_tx_sweep(sim, label):
