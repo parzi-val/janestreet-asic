@@ -129,7 +129,10 @@ module rule_lane #(
     );
 `else
     reg write_enabled;
+    // The simulation model follows the low-phase latch in the IHP clock gate.
+    /* verilator lint_off LATCH */
     always @* if (!clk) write_enabled = program_rule;
+    /* verilator lint_on LATCH */
     assign rules_clk = clk && write_enabled;
 `endif
     always @(posedge rules_clk) begin

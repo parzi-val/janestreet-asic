@@ -54,7 +54,10 @@ module resident_controller (
     );
 `else
     reg latched_enable;
+    // The simulation model follows the low-phase latch in the IHP clock gate.
+    /* verilator lint_off LATCH */
     always @* if (!clk) latched_enable = controller_mode;
+    /* verilator lint_on LATCH */
     assign controller_clk = clk && latched_enable;
 `endif
 
