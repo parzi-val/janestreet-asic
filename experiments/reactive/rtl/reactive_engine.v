@@ -1,6 +1,11 @@
 `default_nettype none
 
 module reactive_engine (
+`ifdef HYBRID_SHARED_SRAM
+    output wire program_wr, program_rd,
+    output wire [7:0] program_addr,
+    input wire [15:0] program_q,
+`endif
     input wire clk, rst_n,
     input wire host_wr, host_rd,
     input wire [3:0] host_addr,
@@ -65,7 +70,12 @@ module reactive_engine (
     reg branch_taken;
     reg [15:0] alu;
 
-`ifdef REACTIVE_IHP_SRAM
+`ifdef HYBRID_SHARED_SRAM
+    assign program_wr = write_program;
+    assign program_rd = read_program;
+    assign program_addr = write_program ? program_ptr : pc;
+    assign instruction = program_q;
+`elsif REACTIVE_IHP_SRAM
     RM_IHPSG13_1P_256x16_c2_bm_bist sram (
         .A_CLK(clk), .A_MEN(read_program || write_program), .A_DLY(1'b1),
         .A_WEN(write_program), .A_REN(read_program),

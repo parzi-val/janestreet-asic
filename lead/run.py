@@ -433,7 +433,11 @@ def main():
     parser.add_argument("--lookahead", action="store_true", help="exercise autonomous response tables")
     parser.add_argument("--native", action="store_true", help="use HDL tools on PATH")
     parser.add_argument("--controller", action="store_true", help="test selectable shifter")
+    parser.add_argument("--hybrid", action="store_true", help="select programmable Reactive instead of Link")
     args = parser.parse_args()
+    if args.hybrid:
+        args.controller = True
+        BUILD /= "hybrid"
     if args.cell_models and not args.netlist:
         parser.error("--cell-models requires --netlist")
     if args.netlist and bool(args.pdk_libs) == bool(args.cell_models):
@@ -477,9 +481,14 @@ def main():
             "candidate_core core", "resident_controller core", 1))
         prototype[prototype.index(WRAPPER)] = wrapper
         prototype.insert(0, "-DRESIDENT_CONTROLLER")
-        prototype.extend(["lead/link/link_rx.v",
-                          "lead/link/resident_controller.v",
-                          "experiments/shifter/rtl/candidate_core.v"])
+        prototype.append("experiments/shifter/rtl/candidate_core.v")
+        if args.hybrid:
+            prototype.insert(0, "-DHYBRID_SHARED_SRAM")
+            prototype.extend(["experiments/resident-reactive/resident_controller.v",
+                              "experiments/reactive/rtl/reactive_candidate.v",
+                              "experiments/reactive/rtl/reactive_engine.v"])
+        else:
+            prototype.extend(["lead/link/link_rx.v", "lead/link/resident_controller.v"])
     prototype_sram = ["-DRULES_IHP_SRAM", *prototype]
     incumbent_sram = ["-DREACTIVE_IHP_SRAM", *incumbent]
     for label, sources in (("portable", prototype), ("sram", [*prototype_sram, "-DFUNCTIONAL", *sram_model])):
