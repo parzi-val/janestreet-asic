@@ -44,12 +44,12 @@ The [RP2350B receiver self-test](lead/board/README.md) produced all eight expect
 
 ## Separate protocol experiments
 
-The [physical comparison](docs/link-layout-results.md) covers USB, Ethernet and shared CRC logic. The five-mode prototype routed in 8×4 tiles and passed precheck and routed replay. One driver still exceeds its load limit. The three-mode lead passed every electrical check.
+The [physical comparison](docs/link-layout-results.md) covers USB, Ethernet and shared CRC logic. The [five-mode prototype](https://github.com/parzi-val/janestreet-asic/actions/runs/52500909332) passed electrical checks, precheck and routed replay in 8×4 tiles. It remains on a separate branch. Both layouts have [known input limitations](docs/link-layout-results.md#input-robustness) involving UART glitches, asymmetric training edges and transmitter restarts.
 
 | Experiment | Simulation evidence | Still open |
 |---|---|---|
 | [Low-speed USB responder](https://github.com/parzi-val/janestreet-asic/tree/85fb9ad/experiments/autonomous-usb) | 3,072 tokens across two memory builds, 384 expected NAKs and 1,920 malformed requests rejected | Electrical sign-off, enumeration and host testing |
-| [10 Mb/s Ethernet](https://github.com/parzi-val/janestreet-asic/tree/53d52c9/experiments/ethernet-10base-t) | 48 standalone receive timing cases. Combined routed replay passed the 512-byte limit and recovery after a 513-byte frame | Electrical sign-off and cable testing |
+| [10 Mb/s Ethernet](https://github.com/parzi-val/janestreet-asic/tree/5860f01/experiments/ethernet-10base-t) | 48 standalone receive timing cases. Combined routed replay passed the 512-byte limit and recovery after a 513-byte frame | Cable testing and peer interoperability |
 
 ## All candidates
 
