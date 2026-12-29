@@ -117,10 +117,10 @@ foreach inst [$block getInsts] {
         }
         if {$span < 250 * [$block getDbUnitsPerMicron]} { continue }
     }
-    # Place a buffer near each group of at most four receivers. Divide
-    # evenly so a six-load net becomes two branches of three.
+    # Four antenna diodes landed on a four-receiver branch after routing.
+    # Leave room for those diodes under the seven-load limit.
     set ordered [lsort -integer -index 0 $loads]
-    set groups [expr {($count + 3) / 4}]
+    set groups [expr {($count + 2) / 3}]
     for {set i 0} {$i < $groups} {incr i} {
         set first [expr {$i * $count / $groups}]
         set end [expr {($i + 1) * $count / $groups - 1}]
