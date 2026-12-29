@@ -4,10 +4,10 @@ This guide covers the current lead. The [design guide](https://github.com/parzi-
 
 ## Current board validation
 
-The [Autonomous Link submission](https://github.com/parzi-val/janestreet-asic/actions/runs/52082975622)
+The [Autonomous Link submission](https://github.com/parzi-val/janestreet-asic/actions/runs/52382522190)
 passed the assembled RP2350 mode-0 controller replay. All 266 replies and
 4,256 edges matched with 5 ns of modeled delay per direction. The tested
-netlist SHA-256 is `e22f9e717784ce3ad0e615e50471656ab99177b67c1b232b5b6d3afd9c1a725b`.
+netlist SHA-256 is `b787068a7b0284070a2af9cdb9d2bd2d3541573f0085ed4cb62dc8cac80f4278`.
 This is simulation. Physical board measurements are pending. See the
 [receiver guide](../link/LINK.md) for host settings in mode 2.
 
@@ -83,7 +83,7 @@ before using them again. For a 30 MHz project clock, pass
 `clock_hz=30_000_000`.
 
 To reproduce the 60 MHz functional replay, use Icarus Verilog, the netlist
-from run 52082975622, its IHP standard-cell Verilog files and MicroPython
+from run 52382522190, its IHP standard-cell Verilog files and MicroPython
 v1.24.1's `ports/rp2/modules/rp2.py`.
 
 ```sh
