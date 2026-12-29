@@ -47,7 +47,7 @@ An edge takes priority when it coincides with a timer expiry. A lane with an out
 
 ## Earlier Resident seven-sink layout at 60 MHz
 
-The [seven-sink layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten prechecks, the routed protocol suite and the RP2350 controller replay. It has zero fanout, capacitance and slew violations in all three corners and +5.982 ns setup and +0.106 ns hold slack. The same 8×4 footprint holds 0.180557 mm² of cells and SRAM. The clock power estimate fell 7.0% relative to the four-sink repair. The `--repair` export uses this setting. See the [board guide](board/README.md) for the pinned archive.
+The [seven-sink layout](https://github.com/parzi-val/janestreet-asic/actions/runs/51410978341) passed all ten prechecks, the routed protocol suite and the RP2350 controller replay. It has zero fanout, capacitance and slew violations in all three corners and +5.982 ns setup and +0.106 ns hold slack. The same 8×4 footprint holds 0.180557 mm² of cells and SRAM. The clock power estimate fell 7.0% relative to the four-sink repair. The current `--repair` export also buffers six-load signals for diode headroom. See the [board guide](board/README.md) for the pinned archive.
 
 ## Gated rule storage
 
