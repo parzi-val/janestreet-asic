@@ -91,6 +91,7 @@ foreach inst [$block getInsts] {
     switch -- [[$inst getMaster] getName] {
         sg13cmos5l_buf_1 { set port X }
         sg13cmos5l_inv_1 { set port Y }
+        sg13cmos5l_nor4_1 { set port Y }
         default { continue }
     }
     set net [[$inst findITerm $port] getNet]
@@ -102,6 +103,14 @@ foreach inst [$block getInsts] {
         lappend loads [list $x $y $pin]
     }
     set count [llength $loads]
+    # One weak NOR4 output driving two multiplexers and two diodes
+    # exceeded the slow-corner slew limit. Isolate multi-load outputs
+    # with a buffer placed at the driver before wire legalization.
+    if {[[$inst getMaster] getName] eq "sg13cmos5l_nor4_1" && $count >= 2 && $count < 6} {
+        lassign [lrange [[$inst findITerm Y] getAvgXY] end-1 end] x y
+        branch resident_nor_[incr split] $net [lmap item $loads {lindex $item 2}] $x $y
+        continue
+    }
     if {$count < 6} { continue }
     # Always split SRAM branches and seven-load inverters. Short local
     # signals can keep their driver when the spatial extent is small.
