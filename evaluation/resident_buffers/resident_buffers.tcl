@@ -83,9 +83,8 @@ foreach pin [$ram getITerms] {
     }
     if {[llength $sinks]} { branch resident_${dir}_$bit $net $sinks $x $y }
 }
-# Routing adds antenna diodes after this step. Reserve a load on long
-# seven-sink signals. The first failing spans were 428–613 microns.
-set threshold [expr {350 * [$block getDbUnitsPerMicron]}]
+# Antenna repair has added multiple diode loads on six-sink
+# signals, especially on SRAM data and long interconnects.
 set split 0
 foreach inst [$block getInsts] {
     # Small inverters can also receive a diode after global routing.
@@ -102,52 +101,41 @@ foreach inst [$block getInsts] {
         lassign [lrange [$pin getAvgXY] end-1 end] x y
         lappend loads [list $x $y $pin]
     }
-    # Routing added two and five protection diodes on the six-load
-    # branches downstream of the SRAM output buffers (bits 7 and 15).
-    # Group nearby sinks before routing so each half has diode headroom.
-    if {$port eq "X" && [llength $loads] == 6} {
-        set upstream [[$inst findITerm A] getNet]
-        if {$upstream ne "NULL" && [string match resident_DOUT_*_net [$upstream getName]]} {
-            set ordered [lsort -integer -index 0 $loads]
-            foreach offset {0 3} {
-                set group {}
-                set x 0
-                set y 0
-                foreach item [lrange $ordered $offset [expr {$offset + 2}]] {
-                    lassign $item px py receiver
-                    incr x $px
-                    incr y $py
-                    lappend group $receiver
-                }
-                branch resident_split_[incr split] $net $group [expr {$x/3}] [expr {$y/3}]
-            }
-            continue
-        }
-    }
-    if {[llength $loads] < 6} { continue }
-    if {[llength $loads] == 6 || ([llength $loads] == 7 && $port eq "X")} {
+    set count [llength $loads]
+    if {$count < 6} { continue }
+    # Always split SRAM branches and seven-load inverters. Short local
+    # signals can keep their driver when the spatial extent is small.
+    set upstream [[$inst findITerm A] getNet]
+    set ram_output [expr {$upstream ne "NULL" && [string match resident_DOUT_*_net [$upstream getName]]}]
+    if {!$ram_output && ($count == 6 || ($count == 7 && $port eq "X"))} {
         set points $loads
-        lassign [lrange [[$inst findITerm $port] getAvgXY] end-1 end] x y
-        lappend points [list $x $y]
+        lappend points [lrange [[$inst findITerm $port] getAvgXY] end-1 end]
         set span 0
         foreach axis {0 1} {
             set sorted [lsort -integer -index $axis $points]
             incr span [expr {[lindex $sorted end $axis] - [lindex $sorted 0 $axis]}]
         }
-        # Six original loads can exceed the limit after two diodes.
-        # Limit the extra buffering to geographically dispersed nets.
-        if {$span < $threshold} { continue }
+        if {$span < 300 * [$block getDbUnitsPerMicron]} { continue }
     }
-    set group {}
-    set x 0
-    set y 0
-    foreach item [lrange [lsort -integer -index 0 $loads] 0 3] {
-        lassign $item px py receiver
-        incr x $px
-        incr y $py
-        lappend group $receiver
+    # Place a buffer near each group of at most four receivers. Divide
+    # evenly so a six-load net becomes two branches of three.
+    set ordered [lsort -integer -index 0 $loads]
+    set groups [expr {($count + 3) / 4}]
+    for {set i 0} {$i < $groups} {incr i} {
+        set first [expr {$i * $count / $groups}]
+        set end [expr {($i + 1) * $count / $groups - 1}]
+        set group {}
+        set x 0
+        set y 0
+        foreach item [lrange $ordered $first $end] {
+            lassign $item px py receiver
+            incr x $px
+            incr y $py
+            lappend group $receiver
+        }
+        set size [llength $group]
+        branch resident_split_[incr split] $net $group [expr {$x/$size}] [expr {$y/$size}]
     }
-    branch resident_split_[incr split] $net $group [expr {$x/4}] [expr {$y/4}]
 }
 puts "Split $split branches for antenna headroom"
 global_connect
