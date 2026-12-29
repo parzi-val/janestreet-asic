@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+if [ "${HDL_NATIVE:-0}" = 1 ]; then exec "$@"; fi
 workspace=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 workdir=$(pwd -P)
 exec docker run --rm --network none \

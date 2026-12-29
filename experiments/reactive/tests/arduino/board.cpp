@@ -90,6 +90,10 @@ uint32_t Board::read_register(uint8_t address) {
 }
 
 void Board::program(const char* image_path) {
+#ifdef HYBRID_BENCH
+    write_register(0x38, 1);
+    if (read_raw_register(0x38) != 1) throw std::runtime_error("Reactive mode selection failed");
+#endif
     write_register(0x20, bus_mask);
     write_register(0x42, 0);
     unsigned words = 0;

@@ -27,10 +27,12 @@ def test(clock, folder, wrapper, compiler_args):
     compiled = folder / "rc5.vvp"
     run([sys.executable, "experiments/reactive/tools/assemble.py", HERE / "rc5_rx.asm",
          "--clock-hz", str(clock), "-o", image])
+    files = [wrapper, "experiments/shifter/rtl/candidate_core.v",
+             "experiments/reactive/rtl/reactive_engine.v", "experiments/reactive/rtl/reactive_candidate.v", *compiler_args]
+    if os.getenv("HYBRID_FILELIST"):
+        files = ["-DHYBRID_BENCH", "-f", os.environ["HYBRID_FILELIST"]]
     run(["evaluation/hdl", "iverilog", "-g2012", "-s", "tb_rc5",
-         f"-Ptb_rc5.CLOCK_HZ={clock}", "-o", compiled, HERE / "tb_rc5.sv",
-         wrapper, "experiments/shifter/rtl/candidate_core.v", "experiments/reactive/rtl/reactive_engine.v",
-         "experiments/reactive/rtl/reactive_candidate.v", *compiler_args])
+         f"-Ptb_rc5.CLOCK_HZ={clock}", "-o", compiled, *files, HERE / "tb_rc5.sv"])
     output = run(["evaluation/hdl", "vvp", compiled, f"+program={image}"])
     if not any(line.startswith(f"PASS RC-5 core={clock} Hz") for line in output.splitlines()):
         raise RuntimeError(output)

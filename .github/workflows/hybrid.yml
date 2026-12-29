@@ -1,0 +1,33 @@
+name: Resident + Reactive coverage
+on:
+  push:
+    branches: [experiment/resident-reactive]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hybrid-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [portable, sram]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+      - name: Exercise the hybrid on all shared protocol cases
+        run: python3 evaluation/coverage.py hybrid-${{ matrix.store }}
+      - name: Show failing logs
+        if: failure()
+        run: tail -n 35 build/protocol-coverage/hybrid-*/*.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: hybrid-${{ matrix.store }}
+          path: build/protocol-coverage

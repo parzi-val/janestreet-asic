@@ -34,6 +34,7 @@ def test(clocks, build, sources, top, cases, baseline, timeout):
         vvp = folder / 'reactive.vvp'
         run(['evaluation/hdl', 'iverilog', '-g2012', '-s', 'tb_reactive',
              f'-DREACTIVE_TOP={top}', f'-Ptb_reactive.CLOCK_HZ={clock}',
+             *(['-DHYBRID_BENCH'] if os.getenv('HYBRID_FILELIST') else []),
              '-o', str(vvp), 'experiments/reactive/tests/tb_reactive.sv', *map(str, sources)],
             ROOT / folder / 'compile.log')
         for case, example, options in cases:
@@ -59,7 +60,8 @@ def test(clocks, build, sources, top, cases, baseline, timeout):
                 failures += 1
                 print(error, flush=True)
     if baseline:
-        failures += simulate('shifter', clocks, ['evaluation/hdl'], build/'baseline', sources, 'combined', top)
+        failures += simulate('shifter', clocks, ['evaluation/hdl'], build/'baseline', sources, 'combined', top,
+                             setup_options=('+resident_controller',) if os.getenv('HYBRID_FILELIST') else ())
     return bool(failures)
 
 
@@ -95,6 +97,11 @@ def main():
         sources = ['-DFUNCTIONAL', *sources, *sram_sources]
         if not args.netlist:
             sources.insert(0, '-DREACTIVE_IHP_SRAM')
+    if os.getenv('HYBRID_FILELIST'):
+        if args.netlist:
+            parser.error('select the hybrid file list or the netlist, not both')
+        sources = [line.replace('+define+', '-D', 1)
+                   for line in Path(os.environ['HYBRID_FILELIST']).read_text().splitlines()]
     cases = [case for case in CASES if not args.case or case[0] in args.case]
     return test(args.clocks or [60_000_000, 30_000_000], build, sources, top, cases,
                 not args.no_baseline and not args.case, 480 if args.netlist else 120)
