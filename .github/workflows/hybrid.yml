@@ -2,6 +2,7 @@ name: Resident + Reactive coverage
 on:
   push:
     branches: [experiment/resident-reactive]
+    paths-ignore: ["**/*.md"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +24,12 @@ jobs:
       - run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
       - name: Exercise the hybrid on all shared protocol cases
         run: python3 evaluation/coverage.py hybrid-${{ matrix.store }}
+      - name: Replay compiler output through both memory models
+        if: matrix.store == 'sram'
+        run: evaluation/hdl python3 -m lead.compiler.test_pins --hybrid --models build/sram-models
+      - name: Prove Resident safety properties and collect witnesses
+        if: matrix.store == 'portable'
+        run: evaluation/hdl bash lead/formal/run.sh
       - name: Show failing logs
         if: failure()
         run: tail -n 35 build/protocol-coverage/hybrid-*/*.log

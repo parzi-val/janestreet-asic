@@ -63,7 +63,7 @@ def reactive_suites(store):
     options = ("--sram",) if store == "sram" else ()
     pins = BASELINE.copy()
     for key, scenarios in (
-        ("adaptive", ("adaptive", "fixed", "training", "range")),
+        ("adaptive", ("adaptive", "fixed", "training", "range", "asymmetry", "restart")),
         ("onewire", ("sensor", "sensor_bad", "overflow")),
         ("onewire-spi", ("concurrent",)),
     ):
