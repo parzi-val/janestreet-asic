@@ -2,6 +2,7 @@
 """Exercise the I2C firmware with the stock CircuitPython MCP9808 driver."""
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -154,6 +155,9 @@ def main():
         sources.extend(models / name for name in MODELS)
     defines = ["-DREACTIVE_IHP_SRAM", "-DFUNCTIONAL"] if args.sram else []
 
+    if os.getenv("HYBRID_FILELIST"):
+        defines = ["-DHYBRID_BENCH", "-f", os.environ["HYBRID_FILELIST"]]
+        sources = [EXPERIMENT / "tb_target.sv"]
     for clock in (60_000_000, 30_000_000):
         simulation = output / f"target-{clock}.vvp"
         subprocess.run(
@@ -176,6 +180,7 @@ def main():
             )
             # Keep stdin open for the driver's synchronous requests.
             with subprocess.Popen(
+                [ROOT / "evaluation/hdl", "vvp", simulation, f"+program={image}", f"+spi={spi}"] if os.getenv("HDL_NATIVE") == "1" else
                 ["docker", "run", "--rm", "-i", "--network", "none",
                  "--mount", f"type=bind,source={ROOT},target={ROOT}", "--workdir", ROOT,
                  "janestreet-asic-hdl", "vvp", simulation, f"+program={image}", f"+spi={spi}"],

@@ -63,7 +63,7 @@ def reactive_suites(store):
     options = ("--sram",) if store == "sram" else ()
     pins = BASELINE.copy()
     for key, scenarios in (
-        ("adaptive", ("adaptive", "fixed", "training", "range")),
+        ("adaptive", ("adaptive", "fixed", "training", "range", "asymmetry", "restart")),
         ("onewire", ("sensor", "sensor_bad", "overflow")),
         ("onewire-spi", ("concurrent",)),
     ):
@@ -103,6 +103,12 @@ def adapters():
     }
     for store in ("portable", "sram"):
         profiles[f"reactive-{store}"] = (store, reactive_suites(store))
+        hybrid = (*reactive_suites(store), Suite("resident", (sys.executable, "lead/run.py",
+            "--hybrid", "--lookahead", "--fifo-exchange"), {
+            "spi-target": expected(*(rf"^{store} SPI STREAM PASS mode={mode} half_ps=66664 pad_ps=5000 bytes=32 .*short=1$"
+                                    for mode in range(4)))
+        }))
+        profiles[f"hybrid-{store}"] = (store, hybrid)
     return profiles
 
 
@@ -146,6 +152,9 @@ def evaluate(profiles, selected, cases):
         folder = BUILD / name
         folder.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
+        if name in ("hybrid-portable", "hybrid-sram"):
+            from hybrid import filelist
+            env["HYBRID_FILELIST"] = filelist(folder, store == "sram")
         setup_error = None
         if store == "sram" and any(suite.passes.keys() & requested for suite in suites):
             models = ROOT / "build/sram-models"

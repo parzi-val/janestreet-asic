@@ -23,7 +23,10 @@ git -C "$library" diff --exit-code HEAD -- OneWire.cpp OneWire.h util
 verilate() {
     evaluation/hdl verilator --cc --top-module tt_um_js_protocol_emulator --Mdir "$output/obj" "$@"
 }
-if [ -n "${DEMO_RTL_FILELIST:-}" ]; then
+if [ -n "${HYBRID_FILELIST:-}" ]; then
+    verilate -DSYNTHESIS -Wno-TIMESCALEMOD -f "$HYBRID_FILELIST"
+    set -- -DHYBRID_BENCH "$@"
+elif [ -n "${DEMO_RTL_FILELIST:-}" ]; then
     verilate -f "$DEMO_RTL_FILELIST"
 else
     sed 's/candidate_core core/reactive_candidate core/' \

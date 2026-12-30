@@ -31,7 +31,7 @@ def uart_rx(baud=115_200, clock_hz=60_000_000, *, lane=0, rx=0, qualifier=7):
     return compile_protocol(Protocol(
         lane, rx, lane * 4, "idle",
         (Rule("idle", Event.FALL, "start", timer=center, sram=True),
-         Rule("start", Event.TIMEOUT, "data_0", timer=bit_ticks, sram=True),
+         Rule("start", Event.TIMEOUT, "data_0", timer=bit_ticks, sram=True, check_start=True),
          *captures,
          Rule("stop", Event.TIMEOUT, "idle", timer=0, sram=True)),
         divider=divider + 1, serial=Serial(rx, qualifier, True, lsb_first=True, framing="rx"),

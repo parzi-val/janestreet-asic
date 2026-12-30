@@ -1,6 +1,11 @@
 `default_nettype none
 
 module reactive_candidate (
+`ifdef HYBRID_SHARED_SRAM
+    output wire program_wr, program_rd, busy,
+    output wire [7:0] program_addr,
+    input wire [15:0] program_q,
+`endif
     input wire clk, rst_n,
     input wire host_wr, host_rd,
     input wire [7:0] host_addr,
@@ -12,7 +17,10 @@ module reactive_candidate (
     reg [7:0] reactive_pins;
     wire [31:0] stream_data, reaction_data;
     wire [7:0] stream_out, stream_oe, reaction_out, reaction_oe;
-    wire reaction_running;
+    wire reaction_running, stream_running;
+`ifdef HYBRID_SHARED_SRAM
+    assign busy = reaction_running || stream_running;
+`endif
     wire stream_access = host_addr[7:4] == 0;
     wire reaction_access = host_addr[7:4] == 4;
     // Query the shifter's public status when changing ownership.
@@ -41,10 +49,14 @@ module reactive_candidate (
     candidate_core streaming (
         .clk(clk), .rst_n(rst_n), .host_wr(host_wr && stream_access),
         .host_rd(host_rd && stream_access), .host_addr(stream_address), .host_wdata(host_wdata),
-        .host_rdata(stream_data), .gpio_in(gpio_in), .gpio_out(stream_out), .gpio_oe(stream_oe), .busy()
+        .host_rdata(stream_data), .gpio_in(gpio_in), .gpio_out(stream_out), .gpio_oe(stream_oe), .busy(stream_running)
     );
 
     reactive_engine reaction (
+`ifdef HYBRID_SHARED_SRAM
+        .program_wr(program_wr), .program_rd(program_rd),
+        .program_addr(program_addr), .program_q(program_q),
+`endif
         .clk(clk), .rst_n(rst_n), .host_wr(host_wr && reaction_access),
         .host_rd(host_rd && reaction_access), .host_addr(host_addr[3:0]), .host_wdata(host_wdata),
         .host_rdata(reaction_data), .gpio_in(gpio_in), .gpio_out(reaction_out),

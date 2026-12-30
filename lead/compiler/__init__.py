@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
-from ..uart_program import rule_word, sram_action, sram_addr
+from ..uart_program import CHECK_START, rule_word, sram_action, sram_addr
 
 
 class CompileError(ValueError):
@@ -44,6 +44,7 @@ class Rule:
     shift: Shift | None = None
     sample: tuple[int, str] | None = None  # (expected secondary level, mismatch state)
     sram: bool = False
+    check_start: bool = False  # Framed RX rejects a high primary input at this timeout.
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,11 @@ def _rule_action(rule, states, protocol, label):
     if rule.drive == Drive.HIGH and protocol.open_drain:
         raise CompileError(f"{label} cannot drive high in open-drain mode. Use Drive.RELEASE.")
     operation = rule.shift.value if rule.shift else rule.drive.value
+    if rule.check_start:
+        if not (rule.sram and rule.event == Event.TIMEOUT and
+                protocol.serial and protocol.serial.framing == "rx"):
+            raise CompileError(f"{label} can check start only on a framed RX SRAM timeout")
+        operation = CHECK_START
     word = sram_action(rule.timer is None, rule.timer or 0, operation, states[rule.target])
     if rule.sample is not None:
         if protocol.secondary_pin is None:

@@ -1,7 +1,8 @@
-name: Tiny Tapeout GDS
+name: Reactive GDS (historical candidate)
 
 on:
   push:
+    branches-ignore: [experiment/resident-reactive]
     paths:
       - '.github/workflows/tinytapeout-gds.yml'
       - 'evaluation/export_tt.py'

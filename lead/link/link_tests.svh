@@ -53,7 +53,7 @@
         #(TICK*ticks_us(180));
         peer_out[6] = 1;
         #(TICK*period*2);
-        uart_byte(8'h55, period, 0);
+        uart_byte(8'h55, period, 0, 0);
         peer_out[6] = 0;
         #(TICK*(period/4));
         peer_out[6] = 1;

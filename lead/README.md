@@ -19,6 +19,7 @@ Keep time-critical replies on the chip. The host chooses the program, pin assign
 |---|---|
 | [link/](link/LINK.md) | Mode selector, receiver, shared-memory reports and layout staging |
 | [rtl/](rtl/) | Two lanes, shared SRAM arbitration and serial actions |
+| [formal/](formal/) | FIFO bounds, SRAM arbitration and STOP properties |
 | [compiler/](compiler/) | Compile named protocol rules and generate SPI, UART, I²C and 1-Wire programs |
 | [lookahead_program.py](lookahead_program.py) | Compile a 256-byte response table or running CRC into host writes |
 | [run.py](run.py) and [tb_rules.sv](tb_rules.sv) | Exercise pin timing, collisions, protocols and host transactions |
@@ -164,7 +165,7 @@ Timer reloads use the current prescaler phase. The first tick after a reload can
 
 Setting bit 31 of a resident rule selects serial actions. Action bits 5 and 6 then request capture and emit, respectively. Capture samples the configured data input and advances the bit index. Emit updates the output from the next indexed TX bit. The eighth capture queues a received byte and consumes one TX byte. A deselection releases output drive and discards partial-byte state. STOP also clears both four-byte FIFOs and their fault flags. Without a queued TX byte the output sends ones and a capture raises underrun. An overflow preserves the already queued bytes.
 
-Framed receive releases the output and suppresses TX activity. While its timer runs, the lane follows timeouts and ignores input edges. It buffers the eight captured bits and queues the byte only if the data input is high at the next timeout.
+Framed receive releases the output and suppresses TX activity. While its timer runs, the lane follows timeouts and ignores input edges. To qualify a UART start bit, use operation 2 in the SRAM timeout action at its center. If the primary input is high when the timeout requests SRAM, the lane returns to its configured initial state and disarms the timer. If the input is low, the action schedules the first data capture. The receiver buffers eight captured bits and queues the byte only if the data input is high at the next timeout.
 
 Framed transmit advances one symbol on each timeout. A loaded rule reloads the timer at the desired bit period. The lane holds the output high between frames and consumes a queued byte when it begins the stop bit. Hold the qualifier active throughout transmission.
 

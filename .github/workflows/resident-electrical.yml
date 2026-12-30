@@ -1,4 +1,4 @@
-name: Resident electrical repair
+name: Resident + Reactive physical verification
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   gds:
-    name: Harden the Resident with autonomous SPI response tables
+    name: Harden the two-mode Resident and Reactive hybrid
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -17,7 +17,7 @@ jobs:
       - name: Stage the 60 MHz SRAM project
         run: |
           python3 evaluation/export_tt.py resident-pin-rules --sram --byte-frames --fifo-exchange --repair --author parzi-val --output "$RUNNER_TEMP/tinytapeout"
-          python3 lead/link/stage.py "$RUNNER_TEMP/tinytapeout"
+          python3 lead/link/stage.py --hybrid "$RUNNER_TEMP/tinytapeout"
           mv docs "$RUNNER_TEMP/repo-docs"
           cp -a "$RUNNER_TEMP/tinytapeout/." .
       - name: Build GDS
@@ -54,7 +54,7 @@ jobs:
     name: Replay protocol tests on the routed netlist
     needs: gds
     runs-on: ubuntu-24.04
-    timeout-minutes: 85
+    timeout-minutes: 165
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -79,10 +79,13 @@ jobs:
         shell: bash
         run: |
           python3 lead/run.py \
-            --fifo-exchange --lookahead --controller --netlist build/submission/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
+            --fifo-exchange --lookahead --hybrid --netlist build/submission/tt_submission/tt_um_js_protocol_emulator_resident_pin_rules.v \
             --cell-models build/pdk-cells | tee build/routed-replay.log
-      - name: Verify training, change of rate and errors on routed receiver
-        run: evaluation/hdl bash lead/link/test_link.sh --routed
+      - name: Replay Reactive firmware and recovery cases on the routed hybrid
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 experiments/resident-reactive/replay.py | tee build/routed-reactive.log
       - name: Upload routed replay logs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -90,5 +93,6 @@ jobs:
           name: resident-routed-replay
           path: |
             build/routed-replay.log
-            build/resident-pin-rules/lookahead/fifo-exchange/short-host/replay/*.log
+            build/routed-reactive.log
+            build/resident-pin-rules/hybrid/lookahead/fifo-exchange/short-host/replay/*.log
           if-no-files-found: ignore

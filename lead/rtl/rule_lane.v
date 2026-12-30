@@ -85,6 +85,11 @@ module rule_lane #(
     wire serial_action = !rule_pending && resident_serial;
     // Sample at event dispatch so SRAM arbitration cannot change the branch decision.
     wire sampled_secondary = rule_pending ? cold_sample : secondary_level;
+    // Framed RX SRAM timeout actions can qualify the start bit. They use
+    // the primary input sampled at timeout, before SRAM arbitration.
+    wire reject_start = rule_pending && cold_done && rule_key[6:5] == 2'd3 &&
+                        !paired && serial_enabled && framed_rx &&
+                        action[6:5] == 2'd2 && cold_sample;
     wire take_other_state = paired && action[14] && sampled_secondary != action[13];
     rule_serial serial (
         .clk(clk), .rst_n(rst_n), .running(running), .stop(stop),
@@ -124,7 +129,10 @@ module rule_lane #(
     );
 `else
     reg write_enabled;
+    // The simulation model follows the low-phase latch in the IHP clock gate.
+    /* verilator lint_off LATCH */
     always @* if (!clk) write_enabled = program_rule;
+    /* verilator lint_on LATCH */
     assign rules_clk = clk && write_enabled;
 `endif
     always @(posedge rules_clk) begin
@@ -190,17 +198,20 @@ module rule_lane #(
 
                 if (commit) begin
                     rule_pending <= 0;
-                    state <= take_other_state ? action[12:8] : action[4:0];
+                    state <= reject_start ? initial_state :
+                             take_other_state ? action[12:8] : action[4:0];
                     if (!serial_action && action[6:5] != 0)
                         drive <= open_drain && action[6:5] == 2'd3 ? 2'd1 : action[6:5];
-                    if (!paired && !action[15])
+                    if (reject_start)
+                        timer <= 0;
+                    else if (!paired && !action[15])
                         timer <= action[14:7];
                     if (retired != 16'hffff)
                         retired <= retired + 1'b1;
                 end else if (!rule_pending && !lookup_mode && event_seen) begin
                     rule_pending <= 1;
                     rule_key <= key;
-                    cold_sample <= secondary_level;
+                    cold_sample <= paired ? secondary_level : pin_level;
                 end
             end
         end
