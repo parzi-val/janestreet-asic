@@ -112,18 +112,34 @@ def _check(reports, dropped, clock_hz):
             raise RuntimeError("Autonomous Link reported %r, expected %r" % (actual, wanted))
 
 
-def link_selftest(host, clock_hz=60_000_000, timeout_ms=1000):
+def hybrid_config(images, clock_hz):
+    words = images[clock_hz]
+    if not 1 <= len(words) <= 256 or any(w < 0 or w > 65535 for w in words):
+        raise ValueError("invalid Reactive program")
+    return ((0x20, 1), (0x42, 0)) + tuple((0x43, word) for word in words)
+
+
+def link_selftest(host, clock_hz=60_000_000, timeout_ms=1000, hybrid=False):
     """Exercise eight reports with a fresh host and no peripheral on uio[0]."""
     if freq() != 120_000_000 or not host.usable or host.watcher is not None:
         raise RuntimeError("use a fresh 120 MHz ResidentHost")
-    config = link.setup(clock_hz=clock_hz, pin=0)
+    mode = 1 if hybrid else 2
+    if hybrid:
+        from hybrid_data import IMAGES
+        config = hybrid_config(IMAGES, clock_hz)
+    else:
+        config = link.setup(clock_hz=clock_hz, pin=0)
     words = _test_words()
     pin = Pin(_GPIO, Pin.IN, pull=None)
     try:
-        host.load(((link.MODE, 2),))
-        if host.read(link.MODE) != 2 or host.read(link.STATUS) & 1:
+        host.load(((link.MODE, mode),))
+        if host.read(link.MODE) != mode or host.read(link.STATUS) & 1:
             raise RuntimeError("DUT did not enter idle Autonomous Link mode")
-        # Only mode 2 guarantees the DUT released uio[0]. Establish idle high
+        if hybrid:
+            if host.read(1) & 1:
+                raise RuntimeError("shifter busy")
+            host.load(((0, 2), (link.CONTROL, 2)))
+        # Start with both engines stopped and establish idle high
         # before starting the receiver so the break is the first transition.
         sm = rp2.StateMachine(6, _transmit, freq=_PIO_HZ, out_base=pin)
         try:
@@ -131,7 +147,7 @@ def link_selftest(host, clock_hz=60_000_000, timeout_ms=1000):
             if not host.read(link.STATUS) & 1:
                 raise RuntimeError("receiver failed to start")
             _send(sm, words, timeout_ms)
-            reports, dropped = link.stop(host)
+            reports, dropped = link.stop(host, mode)
             if host.read(link.MODE) != 0:
                 raise RuntimeError("receiver failed to relinquish SRAM")
             _check(reports, dropped, clock_hz)
@@ -142,5 +158,5 @@ def link_selftest(host, clock_hz=60_000_000, timeout_ms=1000):
         if host.usable:
             host.close()
         raise
-    print("Autonomous Link PASS, eight reports, zero dropped")
+    print("Hybrid" if hybrid else "Autonomous Link", "PASS, eight reports, zero dropped")
     return reports, dropped

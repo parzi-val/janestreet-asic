@@ -41,7 +41,7 @@ For an unhandled state and event, ordinary lanes execute an SRAM self-loop that 
 
 ## Load a program
 
-Select Resident mode 0 using register `0x38` on the combined device. Stop both lanes before programming the shared SRAM. When changing from Autonomous Link receive, drain its reports and stop the receiver before changing modes. Any resident program that uses SRAM must be reloaded after receiver use.
+Select Resident mode 0 using register `0x38` on the combined device. Stop both lanes before programming the shared SRAM. When leaving mode 1, drain the reports and stop both Reactive and the shifter before changing modes. Any resident program that uses SRAM must be reloaded after receiver use.
 
 Pass `program.writes` to the [board host’s `load` method](../board/resident_host.py) or to another host implementing the [nibble handshake](../../shared/host.md). Run the Python compiler on your development machine. Its resulting register list can be transferred to the MicroPython host. Send the address/value pair `program.start` once the peer is ready. To run two protocols concurrently, compile a program for each lane, load both lists, and then send both START writes. Each lane owns output GPIOs 0–3 or 4–7 and can observe either bank. Account for shared wires when choosing pins.
 

@@ -1,7 +1,9 @@
 name: Resident + Reactive coverage
 on:
   push:
-    branches: [experiment/resident-reactive]
+    branches: [main, experiment/resident-reactive]
+    paths-ignore: ["**/*.md"]
+  pull_request:
     paths-ignore: ["**/*.md"]
   workflow_dispatch:
 permissions:

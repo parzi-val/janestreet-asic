@@ -490,7 +490,7 @@ def main():
         prototype.append("experiments/shifter/rtl/candidate_core.v")
         if args.hybrid:
             prototype.insert(0, "-DHYBRID_SHARED_SRAM")
-            prototype.extend(["experiments/resident-reactive/resident_controller.v",
+            prototype.extend(["lead/hybrid/resident_controller.v",
                               "experiments/reactive/rtl/reactive_candidate.v",
                               "experiments/reactive/rtl/reactive_engine.v"])
         else:

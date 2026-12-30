@@ -1,13 +1,13 @@
 # Resident + Reactive
 
-This experiment keeps Resident's fast replies and moves adaptive reception into an uploadable program. A different program can turn the same engine into a 1-Wire sensor, RC-5 receiver or I²C target. The experiment shares one 256 × 16 SRAM between two modes to fit the same 8×4 tile budget as [Autonomous Link](../../lead/README.md).
+The lead design keeps Resident's fast replies and moves adaptive reception into an uploadable program. A different program can turn the same engine into a 1-Wire sensor, RC-5 receiver or I²C target. The design shares one 256 × 16 SRAM between two modes to fit the same 8×4 tile budget as [Autonomous Link](../link/LINK.md).
 
 | Host register 0x38 | Engines that can run together | SRAM contents |
 |---|---|---|
 | 0 after reset | Two [Resident lanes](../../lead/README.md#pin-event-rules) with eight rules each | Lookahead responses or CRC tables |
-| 1 | [Reactive](../reactive/README.md) and the [shifter](../shifter/README.md) on separate pins | Reactive instructions |
+| 1 | [Reactive](../../experiments/reactive/README.md) and the [shifter](../../experiments/shifter/README.md) on separate pins | Reactive instructions |
 
-A fast SPI target can answer without host intervention in mode 0. In mode 1 a sensor can hold its 1-Wire presence pulse while the shifter generates all 32 clocks of an SPI transfer. **Resident and Reactive cannot run simultaneously.** This design has no mode 2. The Autonomous Link board demo needs a different loader.
+A fast SPI target can answer without host intervention in mode 0. In mode 1 a sensor can hold its 1-Wire presence pulse while the shifter generates all 32 clocks of an SPI transfer. **Resident and Reactive cannot run simultaneously.** This design has no mode 2. Use the [hybrid board loader](../board/README.md#hybrid-receiver).
 
 ## Changing modes
 
@@ -19,7 +19,7 @@ A fast SPI target can answer without host intervention in mode 0. In mode 1 a se
 ## Receive behavior
 
 * Recompile Resident UART RX programs to sample the center of the start bit. Old images retain their previous behavior. The 60 MHz pin test rejected 26 short pulses at 115200 baud and eight at 9600 baud on each memory model.
-* [Adaptive firmware](../reactive/examples/adaptive_link.asm) measures eight bit periods between rising edges. A constant difference between rising and falling edge delays cancels in that measurement. Seeded simulation covered 24 cases per core rate (30 and 60 MHz), including 25 ns and 33 ns rising-edge delays at 125 kbaud.
+* [Adaptive firmware](../../experiments/reactive/examples/adaptive_link.asm) measures eight bit periods between rising edges. A constant difference between rising and falling edge delays cancels in that measurement. Seeded simulation covered 24 cases per core rate (30 and 60 MHz), including 25 ns and 33 ns rising-edge delays at 125 kbaud.
 * Sequence numbers alone cannot distinguish a restart from replay. To restart at an arbitrary sequence, leave the input high for the 900 µs timeout while the receiver waits for a break. The next CRC-valid frame starts a new session. An immediate jump from 100 to 0 remains stale. A stuck-low input preserves the old sequence anchor. A long legitimate pause also clears the anchor, so gaps across that pause cannot be counted.
 
 ## Reproduction

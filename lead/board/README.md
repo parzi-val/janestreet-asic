@@ -1,8 +1,30 @@
-# Autonomous Link board guide
+# Resident + Reactive board guide
 
 This guide covers the current lead. The [design guide](https://github.com/parzi-val/janestreet-asic/tree/main/lead) explains the lane registers and the [repository overview](https://github.com/parzi-val/janestreet-asic#all-candidates) compares the candidates. Use the single-board receiver and CRC demos first. The SPI FIFO and I²C/UART demos use an external peer.
 
-## Current board validation
+## Hybrid receiver
+
+Use a fresh host from [board setup](#set-up-the-tiny-tapeout-board) with the hybrid layout. Leave GPIO25 (uio[0]) disconnected from other drivers. From the repository root run `python3 lead/board/generate_hybrid.py hybrid_data.py`. Copy that file and `lead/board/{autonomous_link,autonomous_selftest,resident_host,resident_frames}.py` to MicroPython. Select mode 1 using the explicit hybrid option.
+
+```python
+from autonomous_selftest import link_selftest
+try:
+    print(link_selftest(host, hybrid=True))
+finally:
+    host.close()
+```
+
+The host uploads the firmware into shared SRAM. The receiver waits for the first break before enabling idle reports so DMA can start without filling the event queue. The test sends the four frames described below, checks eight reports, stops both engines and returns to mode 0. Reload any Resident tables. The default without `hybrid=True` selects the older mode 2 test.
+
+For functional replay, use the [hybrid submission](https://github.com/parzi-val/janestreet-asic/actions/runs/52702554854), its standard cell models and MicroPython v1.24.1's rp2.py.
+
+```sh
+python3 lead/board/replay_autonomous.py --hybrid "$net" "$cells" "$assembler" build/board-hybrid
+```
+
+At 60 MHz the assembled transmitter replay produced eight expected events and zero drops, including a 1.2 ms delay before DMA starts. Netlist SHA-256 was `c8cc92e503e6b41c3e7856057fe4053d95acf99534518b046a885d6d0595c835`. This exercises the register sequence and pin waveform in functional simulation. Board measurements are pending.
+
+## Earlier Autonomous Link board validation
 
 The [Autonomous Link submission](https://github.com/parzi-val/janestreet-asic/actions/runs/52477017719)
 passed the assembled RP2350 mode-0 controller replay. All 266 replies and

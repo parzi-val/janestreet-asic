@@ -1,13 +1,8 @@
-# Autonomous Link
+# Resident + Reactive
 
-**Current lead** · [All candidates](../README.md#all-candidates) · [Host programming](#host-programming) · [Board demo](board/README.md) · [Layout results](link/LINK.md#verified-results)
+**Current lead** · [All candidates](../README.md#all-candidates) · [Host programming](#host-programming) · [Board demo](board/README.md) · [Layout results](hybrid/README.md#physical-comparison)
 
-The [verified 8×4 layout](link/LINK.md#verified-results) combines three modes.
-Register `0x38` selects the engine when all engines are stopped and outputs
-released. Reset selects Resident Lookahead (0). Select the [programmable
-shifter](../experiments/shifter/README.md) with 1 and the [trained receiver](link/LINK.md)
-with 2. Only one mode owns the pins at a time. The receiver overwrites
-Resident SRAM. Reload rules and tables after switching back.
+The [verified 8×4 hybrid](hybrid/README.md) boots into mode 0 with two Resident lanes. Write 1 to register `0x38` to run the [Reactive engine](../experiments/reactive/README.md) alongside the [shifter](../experiments/shifter/README.md). Stop engines and release outputs first. Read back the selection and reload shared SRAM. Mode 2 belongs to the earlier [Autonomous Link](link/LINK.md).
 
 ## Design philosophy
 
@@ -17,7 +12,8 @@ Keep time-critical replies on the chip. The host chooses the program, pin assign
 
 | Path | Role |
 |---|---|
-| [link/](link/LINK.md) | Mode selector, receiver, shared-memory reports and layout staging |
+| [hybrid/](hybrid/README.md) | Current mode selector, physical comparison and routed replay |
+| [link/](link/LINK.md) | Earlier fixed receiver and shared layout staging |
 | [rtl/](rtl/) | Two lanes, shared SRAM arbitration and serial actions |
 | [formal/](formal/) | FIFO bounds, SRAM arbitration and STOP properties |
 | [compiler/](compiler/) | Compile named protocol rules and generate SPI, UART, I²C and 1-Wire programs |
@@ -30,15 +26,7 @@ Run commands from the repository root. The [quick start](../README.md#run-the-le
 
 ## Shared demo coverage
 
-| Reactive demo | Verified scope | Work left to the host |
-|---|---|---|
-| [RC-5 holdout](RC5.md) | Three valid frames and one missing midpoint, one lane | Poll state, group bits, reject malformed frames |
-| [Autonomous receiver](link/LINK.md) | Measured period, CRC, gap and duplicate detection | Set bounds once and drain timestamped events afterward |
-| [Two-rate control](DUAL_RATE.md) | Both valid packets across a rate change, both lanes | Drain FIFOs, select rate, check CRC, detect gaps and duplicates |
-| Driver faults | 1-Wire reset and presence only | Full sensor and driver retry sequence remains unported |
-| Low-speed USB | No verified IN-to-NAK path | Token validation and timed reply remain unported |
-
-The RC-5 and two-rate control demos poll the lanes. Mode 2 runs the trained packet sequence without host intervention.
+The [shared matrix](../evaluation/README.md#recorded-results) passed all twelve cases on both memory models. Mode 1 handles RC-5, adaptive serial, sensor faults, driver retries and a scoped USB reply. The earlier [RC-5](RC5.md) and [two-rate](DUAL_RATE.md) ports in mode 0 use host polling.
 
 ## Pin-event rules
 
@@ -171,7 +159,7 @@ Framed transmit advances one symbol on each timeout. A loaded rule reloads the t
 
 ## Results
 
-These early measurements compare the original rule engine against Reactive. For the current implementation, use the [Autonomous Link results](link/LINK.md#verified-results).
+These early measurements compare the original rule engine against Reactive. For the current implementation, use the [Autonomous Link results](hybrid/README.md#physical-comparison).
 
 The portable RTL, IHP SRAM-backed RTL, and zero-delay mapped netlist passed the collision test at all 16 arrival phases. The lane 0 edge won against a coincident timeout, and the following edge acted on the new state one clock later. Lane 1 completed its outstanding SRAM lookup during that sequence. A separate test forced two simultaneous SRAM misses, verified their retirement order and destination, and observed one explicit same-lane drop.
 
@@ -300,7 +288,7 @@ The packaged netlist passed the same zero-delay collision, pulse-stream, UART re
 
 ## Reproduce
 
-For the current lead, run `python3 lead/run.py --fifo-exchange --lookahead`. The commands below reproduce earlier host formats and mapped comparisons.
+For the current lead, run `python3 lead/run.py --fifo-exchange --lookahead --hybrid`. The commands below reproduce earlier host formats and mapped comparisons.
 
 From the workspace root with the existing HDL image, run the portable and IHP SRAM model tests. Supply the CMOS5L `libs.ref` directory for the mapped comparison.
 
