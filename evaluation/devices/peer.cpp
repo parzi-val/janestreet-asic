@@ -13,7 +13,32 @@ static void require(bool ok, const char *message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+// Runs contain external stimulus and expected outputs after the rising edge.
+// GPIO6 is resolved against the replay DUT, never fed back from the reference.
+struct Trace {
+    std::ofstream file;
+    unsigned count = 0;
+    uint32_t last = 0;
+    Trace() {
+        if (auto path = getenv("PIN_TRACE")) {
+            file.exceptions(std::ios::badbit | std::ios::failbit);
+            file.open(path);
+        }
+    }
+    void flush() {
+        if (count) file << std::dec << count << ' ' << std::hex << last << '\n';
+        count = 0;
+    }
+    void record(uint32_t bits) {
+        if (!file.is_open()) return;
+        if (last != bits) flush();
+        last = bits;
+        ++count;
+    }
+};
+
 struct Pins {
+    Trace trace;
     Vtt_um_js_protocol_emulator dut;
     unsigned mhz = 60, gpio_ns = 1000;
     uint64_t cycles = 0;
@@ -36,6 +61,9 @@ struct Pins {
             dut.clk = 1;
             dut.eval();
             cycles++;
+            trace.record((dut.rst_n << 26) | (dut.ui_in << 18) |
+                         ((0xbe | mdc | ((!driving || data) << 6)) << 10) |
+                         (driving << 9) | (dut.uo_out << 1) | (dut.uio_oe >> 6));
             if (previous != dut.uio_oe) edges.push_back(cycles);
             level();
         }
@@ -210,6 +238,7 @@ int main(int argc, char **argv) try {
     if (argc == 5) pins.gpio_ns = std::stoul(argv[4]);
     else sensor(argv[2]);
     management(argv[3]);
+    pins.trace.flush();
 } catch (const std::exception &error) {
     fprintf(stderr, "FAIL: %s\n", error.what());
     return 1;
