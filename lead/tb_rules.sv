@@ -1253,7 +1253,8 @@ module tb_rules;
     endtask
 
     task automatic autonomous_link_replay;
-        string trace, output_file;
+        string trace, output_file, image;
+        integer program_fd, address, data, mode;
         integer input_fd, output_fd, level, cycles, cycle_ps, scanned;
         reg [31:0] config_word, timeout_word, status, dropped, report, stamp;
         if (!$value$plusargs("link_trace=%s", trace) ||
@@ -1266,16 +1267,29 @@ module tb_rules;
         output_fd = $fopen(output_file, "w");
         if (!input_fd || !output_fd) $fatal(1, "Cannot open Autonomous Link replay files");
 
-        write_reg(8'h38, 2);
-        expect_reg(8'h38, 2);
+        mode = $value$plusargs("hybrid_image=%s", image) ? 1 : 2;
+        write_reg(8'h38, mode);
+        expect_reg(8'h38, mode);
         expect_reg(8'h41, 0);
         if (oe[0] !== 0) $fatal(1, "Receiver did not release GPIO0");
         check_receive_pin = 1;
         gpio[0] = 1;
-        write_reg(8'h42, config_word);
-        write_reg(8'h43, timeout_word);
+        if (mode == 1) begin
+            write_reg(0, 2);
+            write_reg(8'h40, 2);
+            program_fd = $fopen(image, "r");
+            if (!program_fd) $fatal(1, "Missing hybrid program");
+            while ($fscanf(program_fd, "%h %h", address, data) == 2)
+                write_reg(address[7:0], data);
+            if (!$feof(program_fd)) $fatal(1, "Bad hybrid image");
+            $fclose(program_fd);
+        end else begin
+            write_reg(8'h42, config_word);
+            write_reg(8'h43, timeout_word);
+        end
         write_reg(8'h40, 1);
         expect_reg(8'h41, 1);
+        if (mode == 1) #(1200000000); // 1.2 ms DMA priming delay
         scanned = $fscanf(input_fd, "%d %d", level, cycles);
         while (scanned == 2) begin
             if (level < 0 || level > 1 || cycles < 1)

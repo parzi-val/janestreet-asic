@@ -39,9 +39,9 @@ def decode(word):
     return names[tag], value
 
 
-def drain(host, limit=64):
+def drain(host, limit=64, mode=2):
     """Return timestamped reports and the cumulative dropped-report count."""
-    if host.read(MODE) != 2:
+    if mode not in (1, 2) or host.read(MODE) != mode:
         raise RuntimeError("select the autonomous receiver first")
     events = []
     for _ in range(limit):
@@ -52,12 +52,12 @@ def drain(host, limit=64):
     return events, host.read(DROPPED)
 
 
-def stop(host):
+def stop(host, mode=2):
     """Stop first, drain queued reports and return SRAM ownership to Resident."""
-    if host.read(MODE) != 2:
+    if mode not in (1, 2) or host.read(MODE) != mode:
         raise RuntimeError("receiver mode is not selected")
     host.load(((CONTROL, 2),))
-    reports = drain(host)
+    reports = drain(host, mode=mode)
     host.load(((MODE, 0),))
     return reports
 

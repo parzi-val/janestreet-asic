@@ -70,11 +70,17 @@ def replay(args, demo):
     trace.write_text("".join(f"{pin:d} {cycles:d}\n" for pin, cycles in runs))
     report_file = output / "reports.txt"
     (_, config), (_, timeout) = demo.link.setup(clock_hz=60_000_000, pin=0)
-    subprocess.run(["vvp", executable, "+autonomous_link", "+pad_ps=5000",
+    extra = []
+    if args.hybrid:
+        from generate_hybrid import images
+        image = output / "hybrid.txt"
+        image.write_text("".join(f"{a:x} {v:x}\n" for a, v in demo.hybrid_config(images(), 60_000_000)))
+        extra.append(f"+hybrid_image={image}")
+    subprocess.run(["vvp", executable, *extra, "+autonomous_link", "+pad_ps=5000",
                     f"+link_trace={trace}", f"+link_reply={report_file}",
                     f"+link_cycle_ps={10**12 // demo._PIO_HZ}",
                     f"+link_config={config:08x}", f"+link_timeout={timeout:08x}"],
-                   timeout=120, check=True)
+                   timeout=480, check=True)
     dropped, *report_lines = report_file.read_text().splitlines()
     reports = []
     for line in report_lines:
@@ -88,6 +94,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("netlist", "cell_models", "assembler", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--hybrid", action="store_true")
     parser.add_argument("--top", default="tt_um_js_protocol_emulator_resident_pin_rules")
     args = parser.parse_args()
     if sha256(args.assembler.read_bytes()).hexdigest() != ASSEMBLER:
