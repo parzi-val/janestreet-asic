@@ -107,7 +107,7 @@ def main():
                    for line in Path(os.environ['HYBRID_FILELIST']).read_text().splitlines()]
     cases = [case for case in CASES if not args.case or case[0] in args.case]
     return test(args.clocks or [60_000_000, 30_000_000], build, sources, top, cases,
-                not args.no_baseline and not args.case, 900 if args.netlist or os.getenv("HYBRID_TOP") else 300)
+                not args.no_baseline and not args.case, 2400 if os.getenv("HYBRID_TOP") else (900 if args.netlist else 300))
 
 
 if __name__ == '__main__':

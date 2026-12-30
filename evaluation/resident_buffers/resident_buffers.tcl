@@ -91,7 +91,8 @@ set split 0
 foreach inst [$block getInsts] {
     # Small inverters can also receive a diode after global routing.
     switch -- [[$inst getMaster] getName] {
-        sg13cmos5l_buf_1 { set port X }
+        sg13cmos5l_buf_1 -
+        sg13cmos5l_buf_2 { set port X }
         sg13cmos5l_inv_1 { set port Y }
         default { continue }
     }
