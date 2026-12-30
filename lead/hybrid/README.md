@@ -36,6 +36,8 @@ bash lead/formal/run.sh
 
 [All 12 shared cases](https://github.com/parzi-val/janestreet-asic/actions/runs/52562854508) passed on both memory models, including the Arduino and DallasTemperature drivers. The USB case covers a low-speed IN-to-NAK exchange only. All 23 compiler pin cases passed on each memory model. The SPI target stream passed modes 0–3 at approximately 7.5 MHz with a modeled 5 ns delay each way. These are simulation results. The [formal checks](../../lead/formal/README.md) cover Resident control including FIFO bounds and SRAM grants. They exclude mode switching, firmware and electrical timing.
 
+[Additional firmware tests](../../evaluation/breadth/README.md) cover twenty scoped profiles using the same RTL, including an active Microwire reply and DALI, DMX512 and LIN decoders.
+
 ## Physical comparison
 
 Both designs use 8×4 IHP CMOS5L tiles and one 256 × 16 SRAM. Area here counts standard cells plus the memory macro. The tile footprint stays fixed.

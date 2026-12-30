@@ -485,7 +485,9 @@ module tb_reactive;
     `include "lead/link/link_edges.svh"
 `endif
     string scenario, program_path, spi_path;
-`ifdef RESIDENT_DUAL_RATE
+`ifdef BREADTH
+    `include "evaluation/breadth/peer.svh"
+`elsif RESIDENT_DUAL_RATE
     `include "lead/dual_rate.svh"
 `else
     reg [31:0] stop_status;
@@ -573,7 +575,11 @@ module tb_reactive;
 
 `endif
     initial begin
+`ifdef BREADTH
+        #120_000_000;
+`else
         #20_000_000;
+`endif
         $fatal(1, "Test timeout: %s", scenario);
     end
 endmodule
