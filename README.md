@@ -60,7 +60,7 @@ The five architecture families below are available on `main`. A multi-agent syst
 | Candidate | Approach | What to explore |
 |---|---|---|
 | **[Autonomous Link](lead/README.md)** | Three selectable modes sharing pins and one SRAM | Current lead. Autonomous reception, programmable replies and controller transfers |
-| [Resident + Reactive](experiments/resident-reactive/README.md) | Two selectable modes, one SRAM | Experimental. Adaptive reception runs in firmware alongside the shifter. |
+| [Resident + Reactive](experiments/resident-reactive/README.md) | Two selectable modes, one SRAM | [8×4 layout](experiments/resident-reactive/README.md#physical-comparison) passed timing and precheck. Adaptive reception runs in firmware alongside the shifter. |
 | [Reactive](experiments/reactive/README.md) | Timer and shifter plus a programmable edge and deadline engine | Previous lead. Adaptive serial recovery, driver faults, RC-5 and scoped USB replies |
 | [Timer and shifter](experiments/shifter/README.md) | A programmable supervisor delegates timed transfers to dedicated hardware | Compact baseline with fast SPI controller bursts |
 | [PRU-style core](experiments/pru/README.md) | One processor executes a 16-bit instruction stream | Firmware-defined timing, branching and fault handling |

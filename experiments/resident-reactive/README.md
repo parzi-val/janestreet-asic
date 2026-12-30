@@ -36,4 +36,21 @@ bash lead/formal/run.sh
 
 [All 12 shared cases](https://github.com/parzi-val/janestreet-asic/actions/runs/52562854508) passed on both memory models, including the Arduino and DallasTemperature drivers. The USB case covers a low-speed IN-to-NAK exchange only. All 23 compiler pin cases passed on each memory model. The SPI target stream passed modes 0–3 at approximately 7.5 MHz with a modeled 5 ns delay each way. These are simulation results. The [formal checks](../../lead/formal/README.md) cover Resident control including FIFO bounds and SRAM grants. They exclude mode switching, firmware and electrical timing.
 
-The [physical workflow](https://github.com/parzi-val/janestreet-asic/actions/runs/52562849254) stages this variant with `lead/link/stage.py --hybrid`. Check the hardening, electrical, Tiny Tapeout precheck and routed replay jobs separately. The verified Autonomous Link area and timing figures apply only to that earlier layout.
+## Physical comparison
+
+Both designs use 8×4 IHP CMOS5L tiles and one 256 × 16 SRAM. Area here counts standard cells plus the memory macro. The tile footprint stays fixed.
+
+| Routed design | Occupied area | Setup margin at 60 MHz | Hold margin | Fanout violations | Tiny Tapeout precheck |
+|---|---:|---:|---:|---:|---|
+| [Autonomous Link](https://github.com/parzi-val/janestreet-asic/actions/runs/52477017719) | 0.323335 mm² | +5.482 ns | +0.108 ns | 0 | Pass |
+| [Hybrid 5ac7cf3](https://github.com/parzi-val/janestreet-asic/actions/runs/52562849254) | 0.449371 mm² | +3.540 ns | +0.115 ns | 9 | Pass |
+| [Hybrid f7b0b44](https://github.com/parzi-val/janestreet-asic/actions/runs/52572751065) | 0.453061 mm² | +3.152 ns | +0.115 ns | 1 | Pass |
+| [Hybrid 930b5ff](https://github.com/parzi-val/janestreet-asic/actions/runs/52702554854) | 0.457677 mm² | +3.118 ns | +0.118 ns | 0 | Pass |
+
+The hybrid spends 41.5% more cell and SRAM area than Autonomous Link to put protocol policy in firmware. Its setup margin falls by 2.364 ns. No power measurement follows from the area difference.
+
+The first route overloaded eight clock branches. A ninth signal gained nine antenna diodes after routing. Splitting intermediate clock branches and separating distant receivers left one buffer driving five receivers and three diodes. Extending the same buffering policy to `buf_2` cells cleared that last violation. The maximum remains seven loads. The second route also exceeded the routed replay time budget. The third run extended both the job and individual simulation timeouts.
+
+The [physical workflow](../../.github/workflows/resident-electrical.yml) stages the experiment with `lead/link/stage.py --hybrid`. Revision `930b5ff` passed electrical checks across three corners, rail connectivity, LVS, routing and Tiny Tapeout precheck.
+
+[Post-route functional replay](https://github.com/parzi-val/janestreet-asic/actions/runs/52702554854/job/163122024040) passed the Resident and shifter suites, including the four 7.5 MHz SPI target modes and both UART glitch tests. All ten Reactive firmware scenarios passed at each of 30 and 60 MHz, including the overflow case. This is zero-delay netlist simulation with timing checked separately. The full twelve-case matrix, including the external driver fixtures, ran at RTL. There are no silicon measurements.

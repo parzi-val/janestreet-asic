@@ -24,7 +24,7 @@ therefore have a different service requirement from the autonomous rows below.
 
 ## Recorded results
 
-[Hybrid run at 5ac7cf3](https://github.com/parzi-val/janestreet-asic/actions/runs/52562854508) passed all twelve cases on both models. Reproduce with `python3 evaluation/coverage.py hybrid-portable hybrid-sram`. The SPI target row uses Resident in mode 0. The other rows select mode 1, which contains Reactive and the shifter. Each test loads its own program.
+[Hybrid run at 930b5ff](https://github.com/parzi-val/janestreet-asic/actions/runs/52702556070) passed all twelve cases on both models. Reproduce with `python3 evaluation/coverage.py hybrid-portable hybrid-sram`. The SPI target row uses Resident in mode 0. The other rows select mode 1, which contains Reactive and the shifter. Each test loads its own program.
 
 | Scenario | PIO | Timer/shifter | PRU | Reactive portable and IHP SRAM | Resident SPI profiles, both host formats | Hybrid portable and IHP SRAM |
 | --- | --- | --- | --- | --- | --- | --- |
