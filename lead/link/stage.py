@@ -1,4 +1,4 @@
-"""Add the optional shifter to a fresh Resident electrical export."""
+"""Stage a selectable controller or the hybrid from a fresh Resident export."""
 import argparse
 import json
 from pathlib import Path
@@ -42,3 +42,12 @@ shutil.copy2(experiments / "shifter/rtl/candidate_core.v", src / "shifter_core.v
 replace(project / "info.yaml", "  source_files:\n",
         "  source_files:\n" + "".join(f"    - {source.name}\n" for source in sources) +
         "    - shifter_core.v\n")
+
+if args.hybrid:
+    # Replace only hybrid metadata. Standalone Resident retains its own page.
+    info = project / "info.yaml"
+    replace(info, 'title: "Programmable pin-event rules and serial target"',
+            'title: "Resident + Reactive protocol emulator"')
+    replace(info, 'description: "Reloadable digital serial protocol emulator"',
+            'description: "Two event lanes or a firmware engine and shifter sharing one SRAM"')
+    shutil.copy2(here.parent / "hybrid/info.md", project / "docs/info.md")
