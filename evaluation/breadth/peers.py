@@ -110,3 +110,28 @@ def vectors(mhz, seed):
         request = (0xa5, 0x81, 0x85)[trial]  # DP IDCODE read, DP write, bad parity
         yield "swd", 2, serial(bits(request, 8)[::-1], 0), error if trial == 2 else [
             0x10000+int(f'{request:08b}'[::-1], 2)]
+
+        # A nominal 1200 bit/s Manchester forward frame on a digital interface.
+        trace = []
+        value = (0x019a, 0xff00, 0x1234)[trial]
+        for i, bit in enumerate([1]+bits(value, 16)):
+            trace += [(round(mhz*1250/3), 1-bit),
+                      (round(mhz*1250/3), 1-bit if trial == 2 and i == 4 else bit)]
+        trace += [(1700*mhz, 1)]
+        yield "dali", 1, trace, error if trial == 2 else [0x10000+value]
+
+        # Known protected identifiers for frame 0x12 and 0x00.
+        pid = (0x92, 0x80, 0xd2)[trial]
+        trace = [(700*mhz, 0), (50*mhz, 1)]
+        for octet in (0x55, pid):
+            trace += [(50*mhz, level) for level in [0, *bits(octet, 8)[::-1], 1]]
+        yield "lin", 1, trace, error if trial == 2 else [0x10000+(pid & 63)]
+
+        cycle = ([2, 3, 1, 0], [1, 3, 2, 0], [3, 2, 1, 0])[trial]
+        yield "quadrature", 0, [(5*mhz, state) for state in cycle*3], (
+            error if trial == 2 else [0x10000+(12 if trial == 0 else 65524)])
+
+        pixel = (0xff102030, 0xe40102ff, 0xc4000080)[trial]
+        trace = serial([0]*32 + bits(pixel, 32) + [1]*32, 0)
+        yield "apa102", 0, trace, error if trial == 2 else [
+            0x10000, 0x20000, 0x30000+(pixel>>16), 0x40000+(pixel&65535), 0x5ffff, 0x6ffff]

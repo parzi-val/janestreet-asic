@@ -310,8 +310,151 @@ load r{i} {i}
     return code.replace("report 1 r0", crc + "report 1 r0")
 
 
+DALI = """input 0
+fall r0
+bz bad
+li r1 208us
+add r0 r1
+li r1 417us
+ldi r2 17
+ldi r3 0
+cell: until r0
+sample r4
+add r0 r1
+until r0
+sample r5
+cmp r4 r5
+bz bad
+cmpi r2 17
+bnz data
+cmpi r5 1
+bnz bad
+data: shl r3
+or r3 r5
+add r0 r1
+addi r2 -1
+bnz cell
+ldi r2 4
+stop: until r0
+sample r5
+bz bad
+add r0 r1
+addi r2 -1
+bnz stop
+report 1 r3
+halt
+bad: ldi r0 1
+report 15 r0
+halt"""
+
+QUAD = """ldi r0 0
+ldi r1 0
+ldi r7 12
+poll: input 0
+sample r2
+input 1
+sample r3
+mov r4 r3
+shl r4
+or r4 r2
+mov r5 r4
+xor r5 r1
+bz poll
+cmpi r5 3
+bz bad
+xor r3 r1
+ldi r6 1
+and r3 r6
+bz negative
+addi r0 1
+jmp next
+negative: addi r0 -1
+next: mov r1 r4
+addi r7 -1
+bnz poll
+report 1 r0
+halt
+bad: ldi r0 1
+report 15 r0
+halt"""
+
+
+def lin_header():
+    # 20 kbaud 8N1, break + delimiter, sync and protected identifier.
+    code = """input 0
+fall r0
+bz bad
+rise r1
+bz bad
+sub r1 r0
+li r2 650us
+cmp r1 r2
+blt bad
+li r5 50us
+ldi r7 2
+slot: fall r0
+bz bad
+li r3 25us
+add r0 r3
+until r0
+sample r1
+bnz bad
+ldi r4 8
+ldi r2 0
+bit: add r0 r5
+until r0
+sample r1
+ror8 r2
+addi r4 -1
+bnz bit
+add r0 r5
+until r0
+sample r1
+bz bad
+addi r7 -1
+bz pid
+cmpi r2 85
+bnz bad
+jmp slot
+pid: nop
+"""
+    for mask, expected in ((0x57, 0), (0xba, 1)):
+        code += f"""ldi r1 {mask}
+and r1 r2
+ldi r3 0
+ldi r4 8
+xor{mask}: xor r3 r1
+shr r1
+addi r4 -1
+bnz xor{mask}
+ldi r1 1
+and r3 r1
+cmpi r3 {expected}
+bnz bad
+"""
+    return code + "ldi r1 63\nand r2 r1\nreport 1 r2\nhalt\nbad: ldi r0 1\nreport 15 r0\nhalt"
+
+
+APA = """cmpi r0 0
+bnz bad
+cmpi r1 0
+bnz bad
+li r6 0xe000
+mov r7 r2
+and r7 r6
+cmp r7 r6
+bnz bad
+li r6 65535
+cmp r4 r6
+bnz bad
+cmp r5 r6
+bnz bad"""
+
+
 def programs():
     return {
+        "dali": DALI, "lin": lin_header(), "quadrature": QUAD,
+        "apa102": clocked([16]*6, checks=APA),
         "dmx512": DMX, "step_dir": STEPPER, "sd_command": sd_command(),
         "ssi_gray": clocked([12], checks=GRAY),
         "swd": clocked([8], checks=SWD),
