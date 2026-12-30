@@ -15,9 +15,9 @@ static void require(bool ok, const char *message) {
 
 struct Pins {
     Vtt_um_js_protocol_emulator dut;
-    unsigned mhz = 60;
+    unsigned mhz = 60, gpio_ns = 1000;
     uint64_t cycles = 0;
-    bool driving = false, data = false, mdc = false;
+    bool driving = false, data = false, mdc = false, sampled = false;
     std::vector<uint64_t> edges;
 
     bool level() const {
@@ -139,7 +139,7 @@ static void sensor(const char *image) {
             bytes[i/8] = (bytes[i/8] << 1) | bit;
         }
         uint8_t sum = bytes[0]+bytes[1]+bytes[2]+bytes[3];
-        require((bytes[4] != sum) == (trial == 1), "unexpected CRC outcome");
+        require((bytes[4] != sum) == (trial == 1), "unexpected checksum outcome");
         if (trial == 1) require(isnan(t) && isnan(h), "bad checksum accepted");
         else require(fabs(t - (trial ? -4.7 : 23.4)) < 0.01 &&
                      fabs(h - (trial ? 61.2 : 55.5)) < 0.01, "incorrect DHT reading");
@@ -150,18 +150,26 @@ static void sensor(const char *image) {
     printf("PASS Adafruit DHT22 %u MHz: short ignored, 23.4/55.5, bad checksum, -4.7/61.2\n", pins.mhz);
 }
 
-// Linux requests minimum bit delays. Model 1 us of GPIO access time before
+// Linux requests minimum bit delays. Model GPIO callback overhead before
 // each MDC transition. Sample immediately after the driver's falling edge.
 extern "C" void ndelay(unsigned long ns) { pins.tick((ns * pins.mhz + 999) / 1000); }
 extern "C" mii_bus *mdiobus_alloc() { return new mii_bus{}; }
 extern "C" void mdiobus_free(mii_bus *bus) { delete bus; }
 static void clock_line(mdiobb_ctrl *, int value) {
-    delayMicroseconds(1);
+    ndelay(pins.gpio_ns);
+    if (value && !pins.driving) {
+        pins.sampled = pins.level();
+        if (!pins.edges.empty())
+            require(pins.cycles > pins.edges.back(), "MDIO changed at sampling edge");
+    }
     pins.mdc = value;
 }
 static void direction(mdiobb_ctrl *, int output) { pins.driving = output; }
 static void set_data(mdiobb_ctrl *, int value) { pins.data = value; }
-static int get_data(mdiobb_ctrl *) { return pins.level(); }
+static int get_data(mdiobb_ctrl *) {
+    require(pins.level() == pins.sampled, "MDIO data changed while clock high");
+    return pins.level();
+}
 
 static void management(const char *image) {
     pins.start(image);
@@ -175,13 +183,13 @@ static void management(const char *image) {
             fprintf(stderr, "PHY %d reg %d: expected %04x got %04x\n", phy, reg, expected, got);
             throw std::runtime_error("MDIO value mismatch");
         }
-        require((expected == 0xffff) == pins.edges.empty(), "wrong MDIO turnaround");
+        require((phy != 3 || reg == 31) == pins.edges.empty(), "wrong MDIO turnaround");
         require(!pins.dut.uio_oe, "MDIO line not released");
     };
     read(3, 2, 0x2000);
     read(3, 3, 0x5c90);
     read(3, 4, 0x01e1);
-    for (int value : {0x1234, 0xcafe, 0x0000}) {
+    for (int value : {0x1234, 0xcafe, 0x0000, 0xffff, 0x5555, 0xaaaa}) {
         require(bus->write(bus, 3, 4, value) == 0, "MDIO write failed");
         read(3, 4, value);
         bus->write(bus, 4, 4, 0x5555);
@@ -193,12 +201,16 @@ static void management(const char *image) {
     read(3, 2, 0x2000);
     free_mdio_bitbang(bus);
     pins.finish();
-    printf("PASS Linux Clause 22 %u MHz: IDs, write/read, isolation, missing TA, recovery\n", pins.mhz);
+    printf("PASS Linux Clause 22 %u MHz gpio_ns=%u IDs, write/read, isolation, missing TA, recovery\n", pins.mhz, pins.gpio_ns);
 }
 
-int main(int argc, char **argv) {
-    require(argc == 4, "expected clock and two firmware files");
+int main(int argc, char **argv) try {
+    require(argc == 4 || argc == 5, "expected clock, firmware files and optional GPIO latency");
     pins.mhz = std::stoul(argv[1]);
-    sensor(argv[2]);
+    if (argc == 5) pins.gpio_ns = std::stoul(argv[4]);
+    else sensor(argv[2]);
     management(argv[3]);
+} catch (const std::exception &error) {
+    fprintf(stderr, "FAIL: %s\n", error.what());
+    return 1;
 }

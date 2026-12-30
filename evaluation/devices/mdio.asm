@@ -21,41 +21,54 @@ input 6
 sample r1
 input 0
 bnz start
-# Remaining start bit, opcode, PHY and register address.
-ldi r4 13
+# Decode the opcode and PHY while the register address is arriving.
+# The first eight bits after the start zero are 1, OP[1:0], PHY[4:0].
+ldi r4 7
 call r7 receive
-mov r2 r0
-li r3 0x1fe0
-and r2 r3
-li r3 0x1860
-cmp r2 r3
+shl r0
+rise r1
+bz seek
+input 6
+sample r1
+input 0
+or r0 r1
+cmpi r0 0xc3
 bz read
-li r3 0x1460
-cmp r2 r3
+cmpi r0 0xa3
 bnz seek
-ldi r3 31
-and r0 r3
-cmpi r0 4
-bnz seek
-ldi r4 2
+# Register 4 followed by the required 10 write turnaround.
+ldi r4 7
 call r7 receive
-cmpi r0 2
+cmpi r0 18
 bnz seek
 ldi r4 16
 call r7 receive
 mov r5 r0
 jmp seek
-read: ldi r3 31
-and r0 r3
-li r2 0x2000
+# After four address bits, only the low bit can change the response.
+read: ldi r4 4
+call r7 receive
+cmpi r0 1
+bz ids
 cmpi r0 2
-bz reply
-li r2 0x5c90
-cmpi r0 3
-bz reply
-cmpi r0 4
+bnz seek
+rise r1
+bz seek
+input 6
+sample r1
+input 0
 bnz seek
 mov r2 r5
+jmp reply
+ids: rise r1
+bz seek
+input 6
+sample r1
+input 0
+bnz second
+li r2 0x2000
+jmp reply
+second: li r2 0x5c90
 reply:
 # Wait until the controller has relinquished MDIO before acknowledging.
 marklow r1

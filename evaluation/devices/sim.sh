@@ -13,3 +13,8 @@ c++ -std=c++17 -O2 -I"$src" -I"$drivers" -I"$out/obj" -I"$inc" -I"$inc/vltstd" \
 for mhz in 30 60; do
   "$out/peer" "$mhz" "$out/dht22-$mhz.hex" "$out/mdio-$mhz.hex"
 done
+
+# The Linux delays are 250 ns per half-cycle plus 100 ns on read highs.
+# At 30 MHz model an additional 250 ns per edge. At 60 MHz use no overhead.
+"$out/peer" 30 "$out/dht22-30.hex" "$out/mdio-30.hex" 250
+"$out/peer" 60 "$out/dht22-60.hex" "$out/mdio-60.hex" 0
