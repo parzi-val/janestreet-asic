@@ -14,6 +14,10 @@ python3 evaluation/coverage.py reactive-sram shifter --case driver-faults --case
 
 The report goes to `build/protocol-coverage/results.md` and `results.json`, with a log per profile and suite. `PASS` means the fixture returned successfully and supplied the expected evidence for the row. `FAIL` means an attempted suite failed or its expected evidence was incomplete. `UNPORTED` means the profile has no equivalent implementation of that scenario in this evaluation. The runner exits nonzero for `FAIL`. UART, SPI controller, I²C controller, and the reactive demos use 30 MHz and 60 MHz core settings. The USB reply fixture uses 60 MHz and three peer rate offsets. These coverage rows describe simulation. Routed builds and silicon measurements have separate evidence.
 
+### Firmware pin challenges
+
+The [additional firmware suite](breadth/README.md) targets the hybrid. Its two memory models run the same twenty profiles. For each profile, three peer traces at each of two clocks test a single image per clock. The programs have no access to the expected results. CI archives the assembly, pin vectors and per-case JSON separately from the cross-design matrix.
+
 ### Resident with active host polling
 
 The [separate coverage table](../lead/README.md#shared-demo-coverage) tracks

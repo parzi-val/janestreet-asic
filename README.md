@@ -39,6 +39,10 @@ The key tradeoff is flexibility. A table consumes half of the shared SRAM per la
 
 These results come from layout reports and simulation. **Physical board measurements are pending.** The [shared tests](evaluation/README.md#recorded-results) passed all twelve cases on both memory models. USB coverage is limited to a low-speed IN-to-NAK exchange at RTL. Ethernet remains a separate experiment.
 
+### New firmware challenges
+
+[Twenty additional profiles](evaluation/breadth/README.md) exercise the existing hardware. The Microwire program answers EEPROM reads, the DALI decoder rejects a missing Manchester transition and the SD command monitor verifies CRC7. Several profiles cover a single command or coding pattern. Their results are separate from the twelve shared cases.
+
 ## Separate protocol experiments
 
 The [physical comparison](docs/link-layout-results.md) covers USB, Ethernet and shared CRC logic. The [five-mode prototype](https://github.com/parzi-val/janestreet-asic/actions/runs/52500909332) passed electrical checks, precheck and routed replay in 8×4 tiles. It remains on a separate branch. Both layouts have [known input limitations](docs/link-layout-results.md#input-robustness) involving UART glitches, asymmetric training edges and transmitter restarts.

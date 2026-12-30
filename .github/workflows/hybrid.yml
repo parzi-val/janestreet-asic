@@ -40,3 +40,31 @@ jobs:
         with:
           name: hybrid-${{ matrix.store }}
           path: build/protocol-coverage
+  breadth:
+    name: Firmware pin challenges (${{ matrix.store }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [portable, sram]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+      - if: matrix.store == 'sram'
+        run: python3 evaluation/fetch_sram_models.py
+      - name: Exercise uploaded programs without host polling
+        run: evaluation/hdl env HDL_NATIVE=1 python3 evaluation/breadth/run.py --store ${{ matrix.store }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: firmware-challenges-${{ matrix.store }}
+          path: |
+            build/breadth/*/*.json
+            build/breadth/*/*.log
+            build/breadth/*/*.asm
+            build/breadth/*/*.hex
+            build/breadth/*/*.expected
+            build/breadth/*/*.trace

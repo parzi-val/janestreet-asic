@@ -1,5 +1,7 @@
 """Exercise uploaded firmware through external pins on the frozen hybrid RTL."""
 import argparse
+import json
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 import sys
@@ -36,6 +38,7 @@ def main():
         '-o', sim, *sources, 'experiments/reactive/tests/tb_reactive.sv')
     images = programs()
     failed = []
+    evidence = []
     for name in args.names or images:
         for mhz in (30, 60):
             words = list(assemble(images[name], mhz*1_000_000))
@@ -53,18 +56,25 @@ def main():
                     f'{row[0]} {row[1]:x} {row[2] if len(row)>2 else -1}\n' for row in rows))
                 oracle = path.with_suffix('.expected')
                 oracle.write_text(''.join(f'{word:x}\n' for word in events))
+                success = True
                 try:
                     out = run('vvp', sim, f'+trace={trace}', f'+program={image}', f'+expected={oracle}')
                 except subprocess.CalledProcessError as error:
+                    success = False
                     out = error.stdout
                 path.with_suffix('.log').write_text(out)
-                if 'PASS ' not in out:
+                passed = success and out.startswith('PASS ') and 'FATAL' not in out
+                evidence.append(dict(name=name, clock_mhz=mhz, store=args.store, seed=args.seed,
+                                     trial=total, passed=passed, words=len(words),
+                                     program_sha256=sha256(image.read_bytes()).hexdigest()))
+                if not passed:
                     print('FAIL', path.name, out[:160], flush=True)
                     failed.append(path.name)
                 total += 1
             if total != 3:
                 raise ValueError(f'{name}: expected three vectors, saw {total}')
             print(name, mhz, 'MHz', len(words), 'words', total, 'vectors', flush=True)
+    (folder / 'results.json').write_text(json.dumps(evidence, indent=2) + '\n')
     if failed:
         raise SystemExit(f'Failures: {failed}')
     print('PASS', args.store, len(args.names or images), 'profiles at 30 and 60 MHz')
