@@ -30,7 +30,7 @@ data["VERILOG_DEFINES"].extend(["RESIDENT_CONTROLLER", "IHP_CONTROLLER_GATE"])
 experiments = here.parents[1] / "experiments"
 if args.hybrid:
     data["VERILOG_DEFINES"].append("HYBRID_SHARED_SRAM")
-    sources = [experiments / "resident-reactive/resident_controller.v",
+    sources = [here.parent / "hybrid/resident_controller.v",
                experiments / "reactive/rtl/reactive_candidate.v",
                experiments / "reactive/rtl/reactive_engine.v"]
 else:

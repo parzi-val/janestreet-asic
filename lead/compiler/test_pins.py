@@ -49,7 +49,7 @@ def _simulate(workdir, name, models=(), *, hybrid=False):
     defines = ["-DRESIDENT_CONTROLLER", "-DTT_HOST_BYTE_FRAMES", "-DTT_HOST_FIFO_EXCHANGE"]
     if hybrid:
         defines.append("-DHYBRID_SHARED_SRAM")
-        sources.extend([ROOT / "experiments/resident-reactive/resident_controller.v",
+        sources.extend([ROOT / "lead/hybrid/resident_controller.v",
                         ROOT / "experiments/reactive/rtl/reactive_candidate.v",
                         ROOT / "experiments/reactive/rtl/reactive_engine.v"])
     else:

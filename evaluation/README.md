@@ -1,8 +1,8 @@
 # Protocol and demo coverage
 
-**Current lead · [Autonomous Link](../lead/README.md)**
+**Current lead · [Resident + Reactive](../lead/README.md)**
 
-Run `python3 lead/run.py --fifo-exchange --lookahead --controller` and `evaluation/hdl bash lead/link/test_link.sh` for the integrated lead. Mode 2 runs the [trained serial receiver](../lead/link/LINK.md) with an idle host. The matrix below records earlier standalone designs. Its pin suite covers UART RX/TX and echo, addressed I²C during UART TX, 1-Wire presence, SPI response tables and FIFO streaming. The shared matrix below records only tests run against common peers. A narrower pin test does not establish a pass for a full sensor or driver fixture.
+Run `python3 lead/run.py --fifo-exchange --lookahead --hybrid` for Resident and the shifter and `python3 evaluation/coverage.py hybrid-portable hybrid-sram` for the shared matrix. Mode 1 uses uploaded receiver firmware. The mode 0 pin suite also covers UART echo, addressed I²C during UART TX, 1-Wire presence and SPI response tables.
 
 Run the pin-level fixtures against every candidate with the repository's HDL Docker image. The shared baseline covers UART TX/RX, all four SPI controller modes, and an I²C controller read with clock stretching and NACK handling. The extra demo rows cover adaptive reception, 1-Wire faults and concurrent SPI, an I²C target driven by the stock MCP9808 library, the RC-5 holdout, and the scoped low-speed USB reply. SPI target streaming has its own row because the peer supplies the clock.
 

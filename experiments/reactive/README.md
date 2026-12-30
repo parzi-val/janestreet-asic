@@ -1,6 +1,6 @@
 # Reactive protocol emulator
 
-Reactive was the previous lead. It remains the reference for adaptive reception, driver fault injection and the RC-5 holdout. [Autonomous Link](../../lead/README.md) is the current lead. [Compare candidates](../../README.md#all-candidates).
+Reactive was the previous lead. It remains the reference for adaptive reception, driver fault injection and the RC-5 holdout. [Resident + Reactive](../../lead/README.md) is the current lead. [Compare candidates](../../README.md#all-candidates).
 
 This candidate pairs the verified timer and shifter with a separately programmable reaction engine. The shifter keeps steady transfers running. The reaction engine timestamps synchronized pin transitions, runs short programs against the clock, and schedules a GPIO action for an absolute deadline. Each engine has its own program store and can own a disjoint group of output pins. Either engine can observe all eight inputs.
 

@@ -87,7 +87,7 @@ def replay(args, demo):
         stamp, word = (int(value, 16) for value in line.split())
         reports.append((stamp, demo.link.decode(word)))
     demo._check(reports, int(dropped, 16), 60_000_000)
-    print(f"Autonomous Link replay PASS, {len(reports)} reports, zero dropped")
+    print("Hybrid" if args.hybrid else "Autonomous Link", f"replay PASS, {len(reports)} reports, zero dropped")
 
 
 def main():

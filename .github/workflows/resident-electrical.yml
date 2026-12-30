@@ -85,7 +85,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 experiments/resident-reactive/replay.py | tee build/routed-reactive.log
+          python3 lead/hybrid/replay.py | tee build/routed-reactive.log
       - name: Upload routed replay logs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

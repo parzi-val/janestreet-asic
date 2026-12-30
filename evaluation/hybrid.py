@@ -12,7 +12,7 @@ def filelist(folder, sram):
     if sram:
         sources.extend(['+define+RULES_IHP_SRAM', '+define+FUNCTIONAL',
                         *('build/sram-models/' + name for name in MODELS)])
-    sources.extend([str(wrapper.relative_to(ROOT)), 'experiments/resident-reactive/resident_controller.v',
+    sources.extend([str(wrapper.relative_to(ROOT)), 'lead/hybrid/resident_controller.v',
                     'experiments/shifter/rtl/candidate_core.v',
                     'experiments/reactive/rtl/reactive_engine.v',
                     'experiments/reactive/rtl/reactive_candidate.v',

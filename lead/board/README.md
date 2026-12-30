@@ -22,6 +22,8 @@ For functional replay, use the [hybrid submission](https://github.com/parzi-val/
 python3 lead/board/replay_autonomous.py --hybrid "$net" "$cells" "$assembler" build/board-hybrid
 ```
 
+At 60 MHz the assembled transmitter replay produced eight expected events and zero drops, including a 1.2 ms delay before DMA starts. Netlist SHA-256 was `c8cc92e503e6b41c3e7856057fe4053d95acf99534518b046a885d6d0595c835`. This exercises the register sequence and pin waveform in functional simulation. Board measurements are pending.
+
 ## Earlier Autonomous Link board validation
 
 The [Autonomous Link submission](https://github.com/parzi-val/janestreet-asic/actions/runs/52477017719)
