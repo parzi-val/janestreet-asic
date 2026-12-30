@@ -20,7 +20,7 @@ A fast SPI target can answer without host intervention in mode 0. In mode 1 a se
 
 * Recompile Resident UART RX programs to sample the center of the start bit. Old images retain their previous behavior. The 60 MHz pin test rejected 26 short pulses at 115200 baud and eight at 9600 baud on each memory model.
 * [Adaptive firmware](../../experiments/reactive/examples/adaptive_link.asm) measures eight bit periods between rising edges. A constant difference between rising and falling edge delays cancels in that measurement. Seeded simulation covered 24 cases per core rate (30 and 60 MHz), including 25 ns and 33 ns rising-edge delays at 125 kbaud.
-* Sequence numbers alone cannot distinguish a restart from replay. To restart at an arbitrary sequence, leave the input high for the 900 µs timeout while the receiver waits for a break. The next CRC-valid frame starts a new session. An immediate jump from 100 to 0 remains stale. A stuck-low input preserves the old sequence anchor. A long legitimate pause also clears the anchor, so gaps across that pause cannot be counted.
+* Sequence numbers alone cannot distinguish a restart from replay. To restart at an arbitrary sequence, leave the input high for the 900 µs timeout while the receiver waits for a break. The next CRC-valid frame starts a new session. An immediate jump from 100 to 0 remains stale. A stuck-low input preserves the old sequence anchor. A long legitimate pause also clears the anchor, so gaps across that pause cannot be counted. The first valid packet after losing an anchor may be an exact duplicate. Updated firmware marks it as tag 9 (new session packet) in place of tag 2, leaving the delivery decision to the host.
 
 ## Reproduction
 
