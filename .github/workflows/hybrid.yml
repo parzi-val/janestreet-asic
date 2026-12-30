@@ -68,3 +68,28 @@ jobs:
             build/breadth/*/*.hex
             build/breadth/*/*.expected
             build/breadth/*/*.trace
+  devices:
+    name: Interactive sensor and MDIO drivers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: docker build --tag janestreet-asic-hdl --file evaluation/Dockerfile evaluation
+      - name: Exercise both program stores against the same drivers
+        run: |
+          python3 evaluation/devices/run.py --store portable
+          python3 evaluation/devices/run.py --store sram
+      - name: Check cycle-identical port behavior
+        run: |
+          for trace in both-30 both-60 fast-30 fast-60; do
+            cmp "build/active/portable/$trace.trace" "build/active/sram/$trace.trace"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: interactive-device-traces
+          path: |
+            build/active/*/*.hex
+            build/active/*/*.trace

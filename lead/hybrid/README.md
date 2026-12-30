@@ -38,6 +38,10 @@ bash lead/formal/run.sh
 
 [Additional firmware tests](../../evaluation/breadth/README.md) cover twenty scoped profiles using the same RTL, including an active Microwire reply and DALI, DMX512 and LIN decoders.
 
+## Interactive driver tests
+
+[Two uploaded programs](../../evaluation/devices/README.md) turn the hybrid into a DHT22 sensor and a writable MDIO register bank. The Adafruit driver rejects a faulty checksum and recovers on its next read. Linux’s Clause 22 driver writes and reads back data while the programming host stays idle.
+
 ## Physical comparison
 
 Both designs use 8×4 IHP CMOS5L tiles and one 256 × 16 SRAM. Area here counts standard cells plus the memory macro. The tile footprint stays fixed.

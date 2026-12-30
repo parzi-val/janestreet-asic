@@ -39,6 +39,10 @@ The key tradeoff is flexibility. A table consumes half of the shared SRAM per la
 
 These results come from layout reports and simulation. **Physical board measurements are pending.** The [shared tests](evaluation/README.md#recorded-results) passed all twelve cases on both memory models. USB coverage is limited to a low-speed IN-to-NAK exchange at RTL. Ethernet remains a separate experiment.
 
+### Interactive driver tests
+
+[Two uploaded programs](evaluation/devices/README.md) turn the hybrid into a DHT22 sensor and a writable MDIO register bank. The Adafruit driver rejects a faulty checksum and recovers on its next read. Linux’s Clause 22 driver writes and reads back data while the programming host stays idle.
+
 ### New firmware challenges
 
 [Twenty additional profiles](evaluation/breadth/README.md) exercise the existing hardware. The Microwire program answers EEPROM reads, the DALI decoder rejects a missing Manchester transition and the SD command monitor verifies CRC7. Several profiles cover a single command or coding pattern. Their results are separate from the twelve shared cases.

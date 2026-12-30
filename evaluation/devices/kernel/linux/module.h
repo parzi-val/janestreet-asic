@@ -1,0 +1,5 @@
+#define MODULE_LICENSE(x)
+#define MODULE_DESCRIPTION(x)
+#define EXPORT_SYMBOL(x)
+#define __module_get(x)
+#define module_put(x)
