@@ -27,6 +27,8 @@ python3 evaluation/devices/replay.py "$netlist" "$cells" --clock 60
 
 The replay resolves the bus from external stimulus and the actual netlist output. It checks every clock against the saved RTL responses, including the initial upload and final return to Resident. These are functional simulations. The pull-up is ideal and no analog rise times or pad delays are modeled.
 
+The local 60 MHz replay passed 81,648 clocks for fast MDIO and 1,533,973 clocks for the combined trace. The [reference manifest](../../final/submission.sha256) pins the Verilog netlist with SHA-256 `c8cc92e503e6b41c3e7856057fe4053d95acf99534518b046a885d6d0595c835`.
+
 ## Sensor behavior
 
 The program samples the low request after 500 and 1,000 µs and waits for release. The bench sends a 100 µs glitch, then issues three forced driver reads without a reset. Each humidity read uses the driver's cache from the temperature transaction. The second response contains all 40 bits and an intentionally incorrect additive checksum. The bench reconstructs the bytes from the chip's 27 and 70 µs high pulses to distinguish a real checksum error from a timeout. The third response tests sign-magnitude conversion. After the three transactions the host drains the three scenario reports and checks for drops.
