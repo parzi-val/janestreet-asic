@@ -12,6 +12,14 @@ concurrency:
   group: hybrid-tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  frozen-inputs:
+    name: Verify frozen hybrid export
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: bash final/stage.sh
   coverage:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
