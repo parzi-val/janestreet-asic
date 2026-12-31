@@ -326,7 +326,7 @@ module tb_reactive;
         send_frame(8'd0, 8'hb2, period, 0, 0, training_cycle);
         send_frame(8'd1, 8'hc1, period, 0, 0, training_cycle);
         check_event(6, 16'h0001, stamp);
-        check_event(2, 16'h00b1, stamp);
+        check_event(9, 16'h00b1, stamp);
         check_event(7, 16'h0000, stamp);
         check_event(2, 16'h01c1, stamp);
         check_empty();
@@ -342,7 +342,28 @@ module tb_reactive;
         check_event(5, 16'h0001, stamp);
         check_event(7, 16'h0000, stamp);
         check_empty();
-        $display("METRIC restart sequence=100,0 accepted_after_idle=2 stale_or_duplicate_rejected=3");
+        // Exact replay after a long pause is ambiguous. Flag the delivered
+        // packet itself. A second copy within the session must be rejected.
+        #(TICK*ticks_us(1000));
+        send_frame(1, 8'hc1, period, 0, 0, training_cycle);
+        send_frame(1, 8'hc1, period, 0, 0, training_cycle);
+        check_event(9, 16'h01c1, stamp);
+        check_event(7, 1, stamp);
+        check_empty();
+        // A corrupt packet cannot consume the pending boundary. No inferred
+        // loss count across the pause, then resume normal gap accounting.
+        #(TICK*ticks_us(2000));
+        send_frame(3, 8'hd0, period, 1, 0, training_cycle);
+        send_frame(5, 8'hd1, period, 0, 0, training_cycle);
+        send_frame(8, 8'hd2, period, 0, 0, training_cycle);
+        check_event(6, 1, stamp);
+        check_event(4, crc_step(crc_step(0, 3), 8'hd0) ^ 1, stamp);
+        check_event(9, 16'h05d1, stamp);
+        check_event(3, 16'h0602, stamp);
+        check_event(2, 16'h08d2, stamp);
+        check_empty();
+        $display("METRIC session flagged_resume=3 exact_replay=1 gap_after_resume=2");
+        $display("METRIC restart sequence=100,0 accepted_after_idle=4 stale_or_duplicate_rejected=4");
     endtask
 
     bit watch_open_drain = 0;

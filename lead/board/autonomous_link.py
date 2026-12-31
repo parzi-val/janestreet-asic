@@ -30,8 +30,9 @@ def arm(host, **options):
 
 def decode(word):
     tag, value = word >> 16, word & 0xffff
-    if tag in (2, 3):
-        return ("packet" if tag == 2 else "gap", value >> 8, value & 255)
+    if tag in (2, 3, 9):
+        name = {2: "packet", 3: "gap", 9: "new_session_packet"}[tag]
+        return name, value >> 8, value & 255
     names = {1: "period_ticks", 4: "crc_error", 5: "framing_error",
              6: "silence", 7: "old_or_duplicate"}
     if tag not in names:
