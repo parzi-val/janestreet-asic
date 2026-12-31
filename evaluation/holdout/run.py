@@ -52,7 +52,13 @@ def main():
                 for ticks, levels, expected in rows:
                     if not (ticks > 0 and 0 <= levels < 256 and expected in (-1, 0, 1, 2)):
                         raise ValueError((key, ticks, levels, expected))
-                replies = tuple(e for _, _, e in rows if e != -1)
+                # Pulse spacing encodes SPC data. Ignore the request duration.
+                elapsed, samples = 0, []
+                for ticks, _, expected in rows:
+                    elapsed += ticks
+                    if expected in (0, 1):
+                        samples.append((elapsed, expected))
+                replies = tuple((t - samples[0][0], e) for t, e in samples)
                 groups.setdefault(name, []).append(replies)
                 image = out / f'{team}-{name}-{mhz}.hex'
                 words = list(assemble((folder / (name + '.asm')).read_text(), mhz*1_000_000))
@@ -66,7 +72,7 @@ def main():
                 records[key] = dict(passed=ok, words=len(words), result=line,
                                     image=hashlib.sha256(image.read_bytes()).hexdigest())
                 print(key, len(words), line, flush=True)
-            if len(groups) != 2 or any(len(rows) < 3 or len({r for r in rows if 0 in r or 1 in r}) < 2
+            if len(groups) != 2 or any(len(rows) < 3 or len({r for r in rows if r}) < 2
                                         for rows in groups.values()):
                 raise ValueError(f'{team}: need three trials with distinct active replies per program')
     (out / 'results.json').write_text(json.dumps(records, indent=2) + '\n')
