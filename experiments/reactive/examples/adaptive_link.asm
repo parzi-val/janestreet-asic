@@ -10,7 +10,7 @@
 
     input RX_PIN
     ldi r0 0
-    store r0 4              # have sequence anchor
+    store r0 4              # 0 cold, 1 tracking, 2 waiting for a new session
     store r0 5              # current verified rate
     store r0 6              # idle-loss event already sent
 seek_break:
@@ -108,8 +108,8 @@ trained:
     bnz bad_checksum
 
     load r0 4
-    cmpi r0 0
-    bz accept_frame
+    cmpi r0 1
+    bnz accept_frame
     load r0 0
     load r1 7
     mov r2 r0
@@ -128,8 +128,6 @@ accept_frame:
     ldi r3 255
     and r0 r3
     store r0 7
-    ldi r0 1
-    store r0 4
     load r2 3
     load r0 5
     cmp r2 r0
@@ -141,7 +139,16 @@ payload:
     swap r1
     load r0 1
     or r0 r1
+    load r1 4
+    cmpi r1 2
+    bz resumed
     report 2 r0
+    jmp tracked
+resumed:
+    report 9 r0             # session boundary and payload share one FIFO entry
+tracked:
+    ldi r0 1
+    store r0 4
     ldi r0 0
     store r0 6
     jmp seek_break
@@ -161,8 +168,11 @@ bad_character:
     report 5 r0
     jmp seek_break
 idle_high:
-    ldi r0 0
-    store r0 4              # full high idle window permits a new sequence
+    load r0 4
+    cmpi r0 0
+    bz idle_timeout         # no prior session at power-up
+    ldi r0 2
+    store r0 4              # preserved until a valid frame, even over more timeouts
 idle_timeout:
     load r0 6
     cmpi r0 0
