@@ -506,7 +506,9 @@ module tb_reactive;
     `include "lead/link/link_edges.svh"
 `endif
     string scenario, program_path, spi_path;
-`ifdef BREADTH
+`ifdef BLIND_REPLIES
+    `include "evaluation/holdout/peer.svh"
+`elsif BREADTH
     `include "evaluation/breadth/peer.svh"
 `elsif RESIDENT_DUAL_RATE
     `include "lead/dual_rate.svh"
