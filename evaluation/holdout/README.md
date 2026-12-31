@@ -30,3 +30,13 @@ done
 ```
 
 Each store writes images, traces, simulator logs and results.json under `build/holdout/`. Pass one team name, such as `amber`, to restrict a run.
+
+## Replay the 60 MHz cases on the routed netlist
+
+First generate all the SRAM traces above. Use local Icarus Verilog, the reference Verilog netlist from [run 52702554854](https://github.com/parzi-val/janestreet-asic/actions/runs/52702554854) and the matching PDK directory containing `sg13cmos5l_stdcell.v` and `sg13cmos5l_udp.v`.
+
+```sh
+python3 evaluation/holdout/replay.py "$netlist" "$cells" --jobs 3
+```
+
+The runner verifies the reference netlist hash and the assembled images, then replays the same pin vectors. It compares the reported counts of rows, driven samples and driven clocks with RTL. Logs go to `build/holdout/routed/`. This is a zero-delay functional check with ideal pull-ups. Between sample points, two signals can have the same total drive time and different edge placement.

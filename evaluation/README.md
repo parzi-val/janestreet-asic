@@ -18,7 +18,11 @@ The report goes to `build/protocol-coverage/results.md` and `results.json`, with
 
 [Two uploaded programs](devices/README.md) turn the hybrid into a DHT22 sensor and a writable MDIO register bank. The Adafruit driver rejects a faulty checksum and recovers on its next read. Linux’s Clause 22 driver writes and reads back data while the programming host stays idle.
 
-### Firmware pin challenges
+### Reply programs after hardware freeze
+
+[Six first submissions](holdout/README.md) from fresh agents answered different requests on GPIO6. The authors also supplied their peers. All 46 traces passed on each RTL store. The [60 MHz replay](holdout/README.md#replay-the-60-mhz-cases-on-the-routed-netlist) checks the same requests on the reference netlist.
+
+### Decoder challenges
 
 The [additional firmware suite](breadth/README.md) targets the hybrid. Its two memory models run the same twenty profiles. For each profile, three peer traces at each of two clocks test a single image per clock. The programs have no access to the expected results. CI archives the assembly, pin vectors and per-case JSON separately from the cross-design matrix.
 
